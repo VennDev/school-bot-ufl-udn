@@ -41,7 +41,7 @@ const withTimeout = (promise, ms, label) => Promise.race([
 function isLoginSuccessUrl(value) {
   try {
     const url = value instanceof URL ? value : new URL(value);
-    return /\/SinhVien(?:\/|$)/.test(url.pathname);
+    return /\/(?:SinhVien|Dashboard)(?:\/|$)/.test(url.pathname);
   } catch {
     return false;
   }
