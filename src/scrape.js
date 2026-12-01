@@ -208,8 +208,10 @@ async function scrapeBatch(account, pages, torProxy, silent = false, notifyLogin
         await page.waitForURL(url => isLoginOutcomeUrl(url), { timeout: remaining() }).catch(() => {});
         if (await page.locator("#cmbRole").count() === 0) throw new Error("HUMAN_VERIFICATION_REQUIRED");
       }
-      if (!await isLoginFormReady(page)) throw new Error("LOGIN_FORM_NOT_FOUND");
       await selectLoginRole(page, account.role, remaining());
+      await page.waitForSelector("#UserName", { timeout: remaining() });
+      await page.waitForSelector("#Password", { timeout: remaining() });
+      if (!await isLoginFormReady(page)) throw new Error("LOGIN_FORM_NOT_FOUND");
       await page.fill("#UserName", account.username, { timeout: remaining() });
       await page.fill("#Password", account.password, { timeout: remaining() });
       await page.click('button[type="submit"]', { timeout: remaining() });
