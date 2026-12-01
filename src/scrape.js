@@ -476,7 +476,23 @@ async function main() {
   const fbIdFilter = args.find((a) => a.startsWith("--fb-id="));
   const filterFbId = fbIdFilter ? fbIdFilter.split("=")[1] : null;
 
+  const isFullScrape = !filterFbId && !filterUser;
+  releaseFullScrapeLock = isFullScrape ? acquireFullScrapeLock() : null;
+  if (isFullScrape && !releaseFullScrapeLock) {
+    console.log("Full scraper already running; exiting without duplicate run.");
+    return;
+  }
+
   let rawAccounts = await db.getAllUsers();
+  if (isFullScrape) {
+    syncProgress.recoverStaleRuns();
+    const resumableFbIds = syncProgress.getResumableAccountIds();
+    if (resumableFbIds.length) {
+      const resumableSet = new Set(resumableFbIds);
+      rawAccounts = rawAccounts.filter(account => resumableSet.has(account.fb_id));
+      console.log(`Resuming ${rawAccounts.length}/${resumableFbIds.length} accounts from incomplete scraper run.`);
+    }
+  }
   if (filterFbId) {
     rawAccounts = rawAccounts.filter((a) => a.fb_id === filterFbId);
   } else if (filterUser) {
@@ -497,12 +513,6 @@ async function main() {
   }
 
   const mode = parallel ? "PARALLEL" : "SEQUENTIAL";
-  const isFullScrape = !filterFbId && !filterUser;
-  releaseFullScrapeLock = isFullScrape ? acquireFullScrapeLock() : null;
-  if (isFullScrape && !releaseFullScrapeLock) {
-    console.log("Full scraper already running; exiting without duplicate run.");
-    return;
-  }
   progressRunId = syncProgress.startRun(accounts, { mode, useTor });
   console.log(`Scraping ${accounts.length} account(s), Tor: ${useTor ? "ON" : "OFF"}, Mode: ${mode}, Silent: ${silent}\n`);
 
@@ -512,6 +522,7 @@ async function main() {
     console.log(`Starting ${needed} Tor instances (scale: 1 per 10 users, max: ${maxParallel})...\n`);
     const instances = await startMultipleTor(needed);
     if (!instances.length) {
+      syncProgress.finishRun(progressRunId, "failed", "Failed to start Tor instances");
       console.log("Failed to start Tor instances. Run: sudo pacman -S tor");
       return;
     }

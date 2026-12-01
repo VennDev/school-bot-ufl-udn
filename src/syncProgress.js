@@ -9,6 +9,27 @@ const RUN_HEARTBEAT_TIMEOUT_MS = Math.max(5 * 60 * 1000, Number.parseInt(process
 
 const now = () => new Date().toISOString();
 const createRunId = () => `${Date.now()}-${process.pid}-${crypto.randomBytes(4).toString("hex")}`;
+
+function isProcessAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+}
+
+function runOwnerPid(run) {
+  if (Number.isInteger(run.ownerPid)) return run.ownerPid;
+  const match = String(run.runId || "").match(/^\d+-(\d+)-/);
+  return match ? Number(match[1]) : null;
+}
+
+function runProcessAlive(run) {
+  const pid = runOwnerPid(run);
+  return pid ? isProcessAlive(pid) : null;
+}
 const validRunId = runId => /^[A-Za-z0-9_-]+$/.test(String(runId || ""));
 const runDir = runId => path.join(PROGRESS_DIR, String(runId));
 const metaPath = runId => path.join(runDir(runId), "run.json");
@@ -93,6 +114,7 @@ function startRun(accounts, options = {}) {
     startedAt: timestamp,
     updatedAt: timestamp,
     totalAccounts: accounts.length,
+    ownerPid: process.pid,
     error: null,
   });
   accounts.forEach(account => writeJSON(accountPath(runId, account.fb_id), accountState(account)));
@@ -173,6 +195,54 @@ function accountFinished(runId, fbId, status, error = null) {
   });
 }
 
+function recoverRun(run) {
+  if (!run || run.status !== "running" || runProcessAlive(run) !== false) return null;
+  const pendingFbIds = [];
+  for (const account of run.accounts || []) {
+    if (["queued", "incomplete"].includes(account.status)) pendingFbIds.push(account.fbId);
+    if (account.status !== "running") continue;
+    for (const page of account.pages || []) {
+      if (page.status === "running") page.status = "pending";
+    }
+    account.status = "incomplete";
+    account.stage = "Chưa hoàn tất (scraper dừng bất thường)";
+    account.currentPage = null;
+    account.error = "Scraper process stopped unexpectedly or timed out";
+    account.updatedAt = now();
+    account.syncedPages = (account.pages || []).filter(page => page.status === "done").length;
+    account.percent = calculatePercent(account);
+    writeJSON(accountPath(run.runId, account.fbId), account);
+    pendingFbIds.push(account.fbId);
+  }
+  const meta = readMeta(run.runId);
+  if (!meta || meta.status !== "running") return null;
+  meta.status = "incomplete";
+  meta.error = "Scraper process stopped unexpectedly or timed out";
+  meta.updatedAt = now();
+  writeJSON(metaPath(run.runId), meta);
+  return { runId: run.runId, pendingFbIds: [...new Set(pendingFbIds)] };
+}
+
+function recoverStaleRuns() {
+  const recovered = [];
+  for (const run of listRunSnapshots()) {
+    const result = recoverRun(run);
+    if (result) recovered.push(result);
+  }
+  return recovered;
+}
+
+function getResumableAccountIds() {
+  for (const run of listRunSnapshots()) {
+    if (run.status !== "incomplete" || (run.totalAccounts || 0) <= 1) continue;
+    const ids = (run.accounts || [])
+      .filter(account => ["queued", "incomplete"].includes(account.status))
+      .map(account => account.fbId);
+    if (ids.length) return ids;
+  }
+  return [];
+}
+
 function readRun(runId) {
   const meta = readMeta(runId);
   if (!meta) return null;
@@ -206,12 +276,18 @@ function touchRun(runId) {
   writeJSON(metaPath(runId), meta);
 }
 
-function listRuns() {
+function listRunSnapshots() {
   let dirs = [];
   try { dirs = fs.readdirSync(PROGRESS_DIR); } catch { return []; }
+  return dirs.map(readRun).filter(Boolean).sort((a, b) =>
+    Date.parse(b.startedAt || b.updatedAt || 0) - Date.parse(a.startedAt || a.updatedAt || 0)
+  );
+}
+
+function listRuns() {
   const nowMs = Date.now();
   const cutoff = nowMs - STALE_AFTER_MS;
-  return dirs.map(readRun).filter(Boolean).filter(run => {
+  return listRunSnapshots().map(run => recoverRun(run) ? readRun(run.runId) : run).filter(Boolean).filter(run => {
     const updatedMs = Date.parse(run.updatedAt || 0);
     if (updatedMs < cutoff) {
       try { fs.rmSync(runDir(run.runId), { recursive: true, force: true }); } catch {}
@@ -230,6 +306,7 @@ function listRuns() {
         startedAt: run.startedAt,
         updatedAt: run.updatedAt,
         totalAccounts: run.totalAccounts,
+        ownerPid: run.ownerPid,
         error: run.error,
       });
     }
@@ -252,4 +329,6 @@ module.exports = {
   accountFinished,
   finishRun,
   touchRun,
+  recoverStaleRuns,
+  getResumableAccountIds,
 };
