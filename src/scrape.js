@@ -30,6 +30,8 @@ function computeMaxParallel(totalAccounts) {
   return Math.min(3, Math.max(1, Math.floor((totalAccounts || 0) / 15)));
 }
 const PAGE_TIMEOUT_MS = Math.max(30000, Number.parseInt(process.env.SCRAPER_PAGE_TIMEOUT_MS || "120000", 10) || 120000);
+const LOGIN_TIMEOUT_MS = Math.max(5000, Number.parseInt(process.env.SCRAPER_LOGIN_TIMEOUT_MS || "15000", 10) || 15000);
+const MAX_LOGIN_FAILURES = Math.max(1, Number.parseInt(process.env.SCRAPER_MAX_LOGIN_FAILURES || "3", 10) || 3);
 const BROWSER_CLOSED_RE = /(?:Target page|context or browser has been closed|Browser has been closed|Target closed|Browser closed)/i;
 const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
 
@@ -132,6 +134,7 @@ async function scrapeBatch(account, pages, torProxy, silent = false, notifyLogin
         "--js-flags=--max-old-space-size=512",
         "--renderer-process-limit=2",
       ],
+      timeout: LOGIN_TIMEOUT_MS,
     };
     if (proxyServer) launchOpts.proxy = { server: proxyServer };
 
@@ -155,17 +158,19 @@ async function scrapeBatch(account, pages, torProxy, silent = false, notifyLogin
 
     try {
       console.log(`  [${account.username}] Attempting login via ${label}...`);
-      const response = await page.goto(`${BASE}/DangNhap/Login`, { waitUntil: "domcontentloaded", timeout: 25000 });
+      const deadline = Date.now() + LOGIN_TIMEOUT_MS;
+      const remaining = () => Math.max(1, deadline - Date.now());
+      const response = await page.goto(`${BASE}/DangNhap/Login`, { waitUntil: "domcontentloaded", timeout: remaining() });
       if (response && response.status() >= 400) {
         throw new Error(`HTTP_${response.status()}`);
       }
-      await page.selectOption("#cmbRole", account.role || "0");
-      await page.fill("#UserName", account.username);
-      await page.fill("#Password", account.password);
-      await page.click('button[type="submit"]');
+      await page.selectOption("#cmbRole", account.role || "0", { timeout: remaining() });
+      await page.fill("#UserName", account.username, { timeout: remaining() });
+      await page.fill("#Password", account.password, { timeout: remaining() });
+      await page.click('button[type="submit"]', { timeout: remaining() });
       // Portal redirects invalid credentials to /DangNhap/Login?Message=...;
       // waiting only for /SinhVien makes each bad login consume full timeout.
-      await page.waitForURL(url => isLoginOutcomeUrl(url), { timeout: 25000 });
+      await page.waitForURL(url => isLoginOutcomeUrl(url), { timeout: remaining() });
       if (!isLoginSuccessUrl(page.url())) throw new Error("INVALID_CREDENTIALS");
 
       return { browser, page, label };
@@ -245,7 +250,7 @@ async function scrapeBatch(account, pages, torProxy, silent = false, notifyLogin
         }
       ]).catch(err => console.error(`  [${account.username}] Failed to send login failure button:`, err.message));
     }
-    return { scraped: {}, blocked: true, invalidCredentials };
+    return { scraped: {}, blocked: true, loginFailed: true, invalidCredentials };
   }
 
   const scraped = {};
@@ -338,6 +343,7 @@ async function scrapeAccountUnlocked(account, torIdx, useTor, silent = false, no
   console.log(`[${account.username}] Refreshing all ${pending.length} pages (tor-${torIdx})`);
   let attempt = 0;
   let consecutiveFails = 0;
+  let loginFailures = 0;
   const syncedThisRun = new Set();
   let suspectGradeSnapshot = false;
   const proxy = useTor ? socksUrl(torIdx) : null;
@@ -350,7 +356,7 @@ async function scrapeAccountUnlocked(account, torIdx, useTor, silent = false, no
     if (progressRunId) syncProgress.accountAttempt(progressRunId, account.fb_id, attempt, `Lần thử ${attempt}/${MAX_RETRIES}`);
     console.log(`\n  [${account.username}] Attempt ${attempt}/${MAX_RETRIES}: ${batch.map((p) => p.key).join(", ")}`);
 
-    const { scraped, blocked, invalidCredentials } = await scrapeBatch(account, batch, proxy, silent, notifyLoginFailure);
+    const { scraped, blocked, loginFailed, invalidCredentials } = await scrapeBatch(account, batch, proxy, silent, notifyLoginFailure);
     
     // Invalid credentials are definitive: do not retry 20 times or spam logs.
     if (invalidCredentials) {
@@ -369,6 +375,15 @@ async function scrapeAccountUnlocked(account, torIdx, useTor, silent = false, no
     }
 
     const gotNew = Object.keys(scraped).length > 0;
+    if (loginFailed) {
+      loginFailures++;
+      if (loginFailures >= MAX_LOGIN_FAILURES) {
+        console.log(`  [${account.username}] Login failed ${loginFailures} times; deferring account to next run.`);
+        break;
+      }
+    } else if (gotNew) {
+      loginFailures = 0;
+    }
     let gradeSnapshotShrankThisAttempt = false;
     for (const [key, value] of Object.entries(scraped)) {
       if (key === "ketQuaHocTap") {
