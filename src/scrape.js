@@ -14,6 +14,7 @@ const { checkAndNotify } = require("./changeDetector");
 const { mergeGradeSnapshots, isLikelyGradeBaselineExpansion, isLikelyGradeSnapshotShrink } = require("./scrapeMerge");
 const { withSchoolScrapeLock, acquireFullScrapeLock } = require("./scrapeLock");
 const syncProgress = require("./syncProgress");
+const { waitForManualChallenge, ACTION_TIMEOUT_MS } = require("./manualChallenge");
 
 let progressRunId = null;
 let releaseFullScrapeLock = null;
@@ -161,14 +162,24 @@ async function scrapeBatch(account, pages, torProxy, silent = false, notifyLogin
 
     try {
       console.log(`  [${account.username}] Attempting login via ${label}...`);
-      const deadline = Date.now() + LOGIN_TIMEOUT_MS;
+      let deadline = Date.now() + LOGIN_TIMEOUT_MS;
       const remaining = () => Math.max(1, deadline - Date.now());
       const response = await page.goto(`${BASE}/DangNhap/Login`, { waitUntil: "domcontentloaded", timeout: remaining() });
       if (response && response.status() >= 400) {
         throw new Error(`HTTP_${response.status()}`);
       }
       if (await isHumanVerificationPage(page)) {
-        throw new Error("HUMAN_VERIFICATION_REQUIRED");
+        if (process.env.SCRAPER_MANUAL_CHALLENGE !== "true") throw new Error("HUMAN_VERIFICATION_REQUIRED");
+        const passed = await waitForManualChallenge({
+          page,
+          account,
+          label,
+          isComplete: async () => !await isHumanVerificationPage(page),
+        });
+        if (!passed) throw new Error("HUMAN_VERIFICATION_REQUIRED");
+        deadline = Date.now() + LOGIN_TIMEOUT_MS;
+        await page.waitForURL(url => isLoginOutcomeUrl(url), { timeout: remaining() }).catch(() => {});
+        if (isHumanVerificationPage(page)) throw new Error("HUMAN_VERIFICATION_REQUIRED");
       }
       await page.selectOption("#cmbRole", account.role || "0", { timeout: remaining() });
       await page.fill("#UserName", account.username, { timeout: remaining() });
