@@ -79,26 +79,6 @@ async function waitForLoginForm(page, timeout) {
   }
 }
 
-async function selectLoginRole(page, role, timeout) {
-  const wanted = String(role || "0");
-  const select = page.locator("#cmbRole");
-  if (await select.count()) {
-    const options = await select.locator("option").evaluateAll(items => items.map(item => ({ value: item.value, text: item.textContent || "" })));
-    const option = options.find(item => item.value === wanted) || options.find(item => {
-      const text = item.text.toLowerCase();
-      return wanted === "1" ? /giáo\\s*viên|teacher/.test(text) : /sinh\\s*viên|student/.test(text);
-    });
-    if (!option) throw new Error("LOGIN_ROLE_NOT_FOUND");
-    await select.selectOption(option.value, { timeout });
-    return;
-  }
-
-  const label = wanted === "1" ? /giáo\\s*viên|teacher/i : /sinh\\s*viên|student/i;
-  const roleButton = page.getByText(label).first();
-  if (!await roleButton.count()) throw new Error("LOGIN_ROLE_NOT_FOUND");
-  await roleButton.click({ timeout });
-}
-
 async function loadResult(account) {
   const row = await db.getScrapedData(account.fb_id);
   if (!row) return {};
@@ -204,7 +184,7 @@ async function scrapeBatch(account, pages, torProxy, silent = false, notifyLogin
         console.log(`  [${account.username}] Waiting for WAF verification...`);
         if (!await waitForLoginForm(page, remaining())) throw new Error("HUMAN_VERIFICATION_REQUIRED");
       }
-      await selectLoginRole(page, "0", remaining()); // Always use Sinh viên role.
+      // LoginSinhVien already fixes role to Sinh viên; no role selector exists on this page.
       await page.waitForSelector("#UserName", { timeout: remaining() });
       await page.waitForSelector("#Password", { timeout: remaining() });
       if (!await isLoginFormReady(page)) throw new Error("LOGIN_FORM_NOT_FOUND");
