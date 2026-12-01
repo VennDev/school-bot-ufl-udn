@@ -96,7 +96,7 @@
           <p class="text-xs text-gray-500">Chỉ thao tác thủ công trên session scraper đang chờ. Không nhập password hoặc gửi cookie qua admin.</p>
           <select id="manual-challenge-select" onchange="loadManualChallengeScreenshot()" class="w-full border border-gray-300 rounded px-3 py-2 text-sm"></select>
           <div id="manual-challenge-frame" class="hidden overflow-auto rounded border bg-gray-50 p-2">
-            <img id="manual-challenge-image" alt="Portal verification" class="mx-auto max-w-full" />
+            <img id="manual-challenge-image" alt="Portal verification" class="mx-auto" />
           </div>
           <div class="grid grid-cols-2 gap-2">
             <button onclick="manualChallengeClick()" class="rounded bg-purple-600 px-3 py-2 text-sm font-medium text-white hover:bg-purple-700">Click ảnh</button>
@@ -1231,11 +1231,18 @@
       return document.getElementById('manual-challenge-select').value;
     }
 
-    function loadManualChallengeScreenshot() {
+    let manualChallengeImageUrl = null;
+    async function loadManualChallengeScreenshot() {
       const id = selectedManualChallenge();
       if (!id) return;
-      const image = document.getElementById('manual-challenge-image');
-      image.src = `/api/admin/manual-challenges/${encodeURIComponent(id)}/screenshot?token=${encodeURIComponent(token)}&t=${Date.now()}`;
+      const res = await fetch(`/api/admin/manual-challenges/${encodeURIComponent(id)}/screenshot`, {
+        headers: { 'Authorization': `Bearer ${token}` },
+        cache: 'no-store'
+      });
+      if (!res.ok) return;
+      if (manualChallengeImageUrl) URL.revokeObjectURL(manualChallengeImageUrl);
+      manualChallengeImageUrl = URL.createObjectURL(await res.blob());
+      document.getElementById('manual-challenge-image').src = manualChallengeImageUrl;
       document.getElementById('manual-challenge-frame').classList.remove('hidden');
     }
 
