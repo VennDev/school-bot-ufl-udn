@@ -208,7 +208,7 @@ async function scrapeBatch(account, pages, torProxy, silent = false, notifyLogin
         await page.waitForURL(url => isLoginOutcomeUrl(url), { timeout: remaining() }).catch(() => {});
         if (await page.locator("#cmbRole").count() === 0) throw new Error("HUMAN_VERIFICATION_REQUIRED");
       }
-      await selectLoginRole(page, account.role, remaining());
+      await selectLoginRole(page, "0", remaining()); // Always use Sinh viên role.
       await page.waitForSelector("#UserName", { timeout: remaining() });
       await page.waitForSelector("#Password", { timeout: remaining() });
       if (!await isLoginFormReady(page)) throw new Error("LOGIN_FORM_NOT_FOUND");
