@@ -4,6 +4,7 @@ const db = require("./db");
 const messenger = require("./messenger");
 const mailer = require("./mailer");
 const { parseTuitionData } = require("./changeDetector");
+const syncProgress = require("./syncProgress");
 
 const scraperPath = path.resolve(__dirname, "./scrape.js");
 let schedulerInterval = null;
@@ -185,9 +186,11 @@ async function scheduleNextRun() {
 async function startScheduler() {
   const intervalHours = await getIntervalHours();
   const syncOnStart = /^(1|true|yes)$/i.test(process.env.SCRAPER_SYNC_ON_START || "false");
+  const resumeOnStart = !/^(0|false|no)$/i.test(process.env.SCRAPER_RESUME_ON_START || "true");
   console.log(`[cron] Scheduler started (full-page refresh every ~${intervalHours}h + 0-15min jitter).`);
 
-  if (syncOnStart) {
+  if (syncOnStart || (resumeOnStart && syncProgress.getResumableAccountIds().length > 0)) {
+    console.log(syncOnStart ? "[cron] Starting scraper on startup." : "[cron] Resuming incomplete scraper run on startup.");
     await runScraper();
   } else {
     console.log("[cron] Startup scrape disabled. Set SCRAPER_SYNC_ON_START=true to enable it.");
