@@ -29,7 +29,7 @@ function computeMaxParallel(totalAccounts) {
   return Math.min(2, Math.max(1, Math.floor((totalAccounts || 0) / 15)));
 }
 const PAGE_TIMEOUT_MS = Math.max(30000, Number.parseInt(process.env.SCRAPER_PAGE_TIMEOUT_MS || "120000", 10) || 120000);
-const LOGIN_TIMEOUT_MS = Math.max(5000, Number.parseInt(process.env.SCRAPER_LOGIN_TIMEOUT_MS || "15000", 10) || 15000);
+const LOGIN_TIMEOUT_MS = Math.max(5000, Number.parseInt(process.env.SCRAPER_LOGIN_TIMEOUT_MS || "30000", 10) || 30000);
 const MAX_LOGIN_FAILURES = Math.max(1, Number.parseInt(process.env.SCRAPER_MAX_LOGIN_FAILURES || "3", 10) || 3);
 const BROWSER_CLOSED_RE = /(?:Target page|context or browser has been closed|Browser has been closed|Target closed|Browser closed)/i;
 const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
