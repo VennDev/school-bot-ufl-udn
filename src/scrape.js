@@ -183,6 +183,8 @@ async function scrapeBatch(account, pages, torProxy, silent = false, notifyLogin
       if (await isHumanVerificationPage(page)) {
         console.log(`  [${account.username}] Waiting for WAF verification...`);
         if (!await waitForLoginForm(page, remaining())) throw new Error("HUMAN_VERIFICATION_REQUIRED");
+        // WAF consumed login wait budget; give normal form submission a fresh budget.
+        deadline = Date.now() + LOGIN_TIMEOUT_MS;
       }
       // LoginSinhVien already fixes role to Sinh viên; no role selector exists on this page.
       await page.waitForSelector("#UserName", { timeout: remaining() });
@@ -190,7 +192,9 @@ async function scrapeBatch(account, pages, torProxy, silent = false, notifyLogin
       if (!await isLoginFormReady(page)) throw new Error("LOGIN_FORM_NOT_FOUND");
       await page.fill("#UserName", account.username, { timeout: remaining() });
       await page.fill("#Password", account.password, { timeout: remaining() });
-      await page.click('button[type="submit"]', { timeout: remaining() });
+      const submit = page.locator('button[type="submit"]');
+      await submit.waitFor({ state: "visible", timeout: remaining() });
+      await submit.click({ timeout: remaining() });
       // Portal redirects invalid credentials to /DangNhap/LoginSinhVien?Message=...;
       // waiting only for /SinhVien makes each bad login consume full timeout.
       await page.waitForURL(url => isLoginOutcomeUrl(url), { timeout: remaining() });
