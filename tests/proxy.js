@@ -34,7 +34,7 @@ async function fetchProxies() {
   return list;
 }
 
-async function testProxy(proxy, testUrl = "https://sinhvien.ufl.udn.vn/DangNhap/Login") {
+async function testProxy(proxy, testUrl = "https://sinhvien.ufl.udn.vn/DangNhap/LoginSinhVien") {
   const { chromium } = require("playwright");
   const browser = await chromium.launch({
     headless: true,

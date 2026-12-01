@@ -154,7 +154,7 @@ async function scrapeBatch(pages) {
   const scraped = {};
 
   try {
-    await page.goto(`${BASE}/DangNhap/Login`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await page.goto(`${BASE}/DangNhap/LoginSinhVien`, { waitUntil: "domcontentloaded", timeout: 30000 });
     await page.selectOption("#cmbRole", "0");
     await page.fill("#UserName", CREDS.UserName);
     await page.fill("#Password", CREDS.Password);

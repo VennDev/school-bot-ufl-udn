@@ -52,7 +52,7 @@ function isLoginSuccessUrl(value) {
 function isLoginFailureUrl(value) {
   try {
     const url = value instanceof URL ? value : new URL(value);
-    return /\/DangNhap\/Login$/i.test(url.pathname) && url.searchParams.has("Message");
+    return /\/DangNhap\/Login(?:SinhVien)?$/i.test(url.pathname) && url.searchParams.has("Message");
   } catch {
     return false;
   }
@@ -187,7 +187,7 @@ async function scrapeBatch(account, pages, torProxy, silent = false, notifyLogin
       console.log(`  [${account.username}] Attempting login via ${label}...`);
       let deadline = Date.now() + LOGIN_TIMEOUT_MS;
       const remaining = () => Math.max(1, deadline - Date.now());
-      const response = await page.goto(`${BASE}/DangNhap/Login`, { waitUntil: "domcontentloaded", timeout: remaining() });
+      const response = await page.goto(`${BASE}/DangNhap/LoginSinhVien`, { waitUntil: "domcontentloaded", timeout: remaining() });
       if (response && response.status() >= 400) {
         throw new Error(`HTTP_${response.status()}`);
       }
@@ -199,7 +199,7 @@ async function scrapeBatch(account, pages, torProxy, silent = false, notifyLogin
       await page.fill("#UserName", account.username, { timeout: remaining() });
       await page.fill("#Password", account.password, { timeout: remaining() });
       await page.click('button[type="submit"]', { timeout: remaining() });
-      // Portal redirects invalid credentials to /DangNhap/Login?Message=...;
+      // Portal redirects invalid credentials to /DangNhap/LoginSinhVien?Message=...;
       // waiting only for /SinhVien makes each bad login consume full timeout.
       await page.waitForURL(url => isLoginOutcomeUrl(url), { timeout: remaining() });
       if (!isLoginSuccessUrl(page.url())) throw new Error("INVALID_CREDENTIALS");
