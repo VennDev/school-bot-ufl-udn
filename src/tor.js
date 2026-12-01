@@ -3,8 +3,8 @@ const { execSync, spawn } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 
-const TOR_BASE_SOCKS = 9050;
-const TOR_BASE_CONTROL = 9051;
+const TOR_BASE_SOCKS = 9052;
+const TOR_BASE_CONTROL = 9053;
 const TOR_DATA_DIR = path.join(__dirname, "../.tor-instances");
 
 function socksPort(idx) { return TOR_BASE_SOCKS + idx * 2; }
@@ -47,7 +47,7 @@ async function rotateIP(idx = 0, waitMs = 10000) {
 
 const activeProcesses = [];
 
-function startTorInstance(idx) {
+async function startTorInstance(idx) {
   const socks = socksPort(idx);
   const ctrl = controlPort(idx);
   const dataDir = path.join(TOR_DATA_DIR, `tor-${idx}`);
@@ -57,8 +57,13 @@ function startTorInstance(idx) {
   try {
     const check = execSync(`ss -tlnp | grep ":${socks} " 2>/dev/null || true`).toString();
     if (check.includes(`:${socks}`)) {
-      console.log(`[tor-${idx}] Already running on SOCKS:${socks} CTRL:${ctrl}`);
-      return { socks, ctrl, socksUrl: socksUrl(idx) };
+      const healthy = await canConnect(socks) && await canControl(ctrl);
+      if (healthy) {
+        console.log(`[tor-${idx}] Already running and healthy on SOCKS:${socks} CTRL:${ctrl}`);
+        return { socks, ctrl, socksUrl: socksUrl(idx) };
+      }
+      console.log(`[tor-${idx}] Existing SOCKS:${socks} failed health check; not using it.`);
+      return null;
     }
   } catch {}
 
@@ -86,22 +91,42 @@ function startTorInstance(idx) {
 
   return new Promise((resolve) => {
     let tries = 0;
-    const interval = setInterval(() => {
+    const interval = setInterval(async () => {
       tries++;
-      const client = net.createConnection(socks, "127.0.0.1", () => {
-        client.end();
+      const socksReady = await canConnect(socks);
+      const controlReady = socksReady && await canControl(ctrl);
+      if (controlReady) {
         clearInterval(interval);
-        console.log(`[tor-${idx}] Ready`);
+        console.log(`[tor-${idx}] Ready (SOCKS + ControlPort)`);
         resolve({ socks, ctrl, socksUrl: socksUrl(idx) });
-      });
-      client.on("error", () => {
-        if (tries > 30) {
-          clearInterval(interval);
-          console.log(`[tor-${idx}] Failed to start`);
-          resolve(null);
-        }
-      });
+      } else if (tries > 30) {
+        clearInterval(interval);
+        console.log(`[tor-${idx}] Failed SOCKS/ControlPort health check`);
+        resolve(null);
+      }
     }, 2000);
+  });
+}
+
+function canConnect(port) {
+  return new Promise(resolve => {
+    const client = net.createConnection(port, "127.0.0.1", () => { client.end(); resolve(true); });
+    client.on("error", () => resolve(false));
+    client.setTimeout(1500, () => { client.destroy(); resolve(false); });
+  });
+}
+
+function canControl(port) {
+  return new Promise(resolve => {
+    const client = net.createConnection(port, "127.0.0.1", () => client.write('AUTHENTICATE ""\r\n'));
+    let buf = "";
+    client.on("data", data => {
+      buf += data.toString();
+      if (buf.includes("250 OK")) { client.end(); resolve(true); }
+      else if (/^5\d\d/m.test(buf)) { client.destroy(); resolve(false); }
+    });
+    client.on("error", () => resolve(false));
+    client.setTimeout(1500, () => { client.destroy(); resolve(false); });
   });
 }
 
@@ -121,10 +146,7 @@ function stopAllTor() {
     }
   }
   activeProcesses.length = 0;
-  try {
-    execSync("pkill -9 -f 'tor --SocksPort' 2>/dev/null || true");
-    console.log("[tor] All instances stopped");
-  } catch {}
+  console.log("[tor] Managed instances stopped");
 }
 
 async function checkTor(idx = 0) {

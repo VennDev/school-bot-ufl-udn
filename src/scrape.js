@@ -25,9 +25,8 @@ function computeMaxParallel(totalAccounts) {
   if (process.env.SCRAPER_MAX_PARALLEL) {
     return Math.max(1, Number.parseInt(process.env.SCRAPER_MAX_PARALLEL, 10) || 1);
   }
-  // On 1 vCPU servers, running > 3 Playwright instances simultaneously starves CPU & RAM (maxing out resources).
-  // Cap default parallel to 2-3 to keep system responsive and prevent OOM/CPU lockups.
-  return Math.min(3, Math.max(1, Math.floor((totalAccounts || 0) / 15)));
+  // One-vCPU servers handle two Tor/Playwright workers more reliably than three.
+  return Math.min(2, Math.max(1, Math.floor((totalAccounts || 0) / 15)));
 }
 const PAGE_TIMEOUT_MS = Math.max(30000, Number.parseInt(process.env.SCRAPER_PAGE_TIMEOUT_MS || "120000", 10) || 120000);
 const LOGIN_TIMEOUT_MS = Math.max(5000, Number.parseInt(process.env.SCRAPER_LOGIN_TIMEOUT_MS || "15000", 10) || 15000);
@@ -193,14 +192,14 @@ async function scrapeBatch(account, pages, torProxy, silent = false, notifyLogin
     const credentialFailure = new Promise((_, reject) => {
       rejectCredentialFailure = reject;
     });
-    const loginPromises = [
-      tryLogin(null, "Direct IP").catch((error) => {
-        if (error.message === "INVALID_CREDENTIALS") rejectCredentialFailure(error);
-        throw error;
-      }),
-    ];
+    const loginPromises = [];
     if (torProxy) {
       loginPromises.push(tryLogin(torProxy, "Tor Proxy").catch((error) => {
+        if (error.message === "INVALID_CREDENTIALS") rejectCredentialFailure(error);
+        throw error;
+      }));
+    } else {
+      loginPromises.push(tryLogin(null, "Direct IP").catch((error) => {
         if (error.message === "INVALID_CREDENTIALS") rejectCredentialFailure(error);
         throw error;
       }));
@@ -482,7 +481,7 @@ async function scrapeAccount(account, torIdx, useTor, silent = false, notifyLogi
 
 async function main() {
   const args = process.argv.slice(2);
-  const useTor = !args.includes("--no-tor");
+  const useTor = !args.includes("--no-tor") && !args.includes("--direct");
   const parallel = args.includes("--parallel");
   const silent = args.includes("--silent");
   const notifyLoginFailure = args.includes("--notify-login-failure");
