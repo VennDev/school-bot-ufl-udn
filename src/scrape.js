@@ -70,6 +70,15 @@ async function isLoginFormReady(page) {
   return await page.locator("#UserName").count() > 0 && await page.locator("#Password").count() > 0;
 }
 
+async function waitForLoginForm(page, timeout) {
+  try {
+    await page.waitForFunction(() => document.title !== "Human verification" && document.querySelector("#UserName") && document.querySelector("#Password"), null, { timeout });
+    return true;
+  } catch {
+    return isLoginFormReady(page);
+  }
+}
+
 async function selectLoginRole(page, role, timeout) {
   const wanted = String(role || "0");
   const select = page.locator("#cmbRole");
@@ -191,7 +200,10 @@ async function scrapeBatch(account, pages, torProxy, silent = false, notifyLogin
       if (response && response.status() >= 400) {
         throw new Error(`HTTP_${response.status()}`);
       }
-      if (await isHumanVerificationPage(page)) throw new Error("HUMAN_VERIFICATION_REQUIRED");
+      if (await isHumanVerificationPage(page)) {
+        console.log(`  [${account.username}] Waiting for WAF verification...`);
+        if (!await waitForLoginForm(page, remaining())) throw new Error("HUMAN_VERIFICATION_REQUIRED");
+      }
       await selectLoginRole(page, "0", remaining()); // Always use Sinh viên role.
       await page.waitForSelector("#UserName", { timeout: remaining() });
       await page.waitForSelector("#Password", { timeout: remaining() });
