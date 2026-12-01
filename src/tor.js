@@ -122,7 +122,7 @@ function canControl(port) {
     let buf = "";
     client.on("data", data => {
       buf += data.toString();
-      if (buf.includes("250 OK")) { client.end(); resolve(true); }
+      if (/^250/m.test(buf)) { client.end(); resolve(true); }
       else if (/^5\d\d/m.test(buf)) { client.destroy(); resolve(false); }
     });
     client.on("error", () => resolve(false));
