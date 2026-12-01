@@ -174,12 +174,15 @@ async function scrapeBatch(account, pages, torProxy, silent = false, notifyLogin
           page,
           account,
           label,
-          isComplete: async () => !await isHumanVerificationPage(page),
+          isComplete: async () => {
+            if (await isHumanVerificationPage(page)) return false;
+            return page.locator("#cmbRole").count().then(count => count > 0).catch(() => false);
+          },
         });
         if (!passed) throw new Error("HUMAN_VERIFICATION_REQUIRED");
         deadline = Date.now() + LOGIN_TIMEOUT_MS;
         await page.waitForURL(url => isLoginOutcomeUrl(url), { timeout: remaining() }).catch(() => {});
-        if (isHumanVerificationPage(page)) throw new Error("HUMAN_VERIFICATION_REQUIRED");
+        if (await page.locator("#cmbRole").count() === 0) throw new Error("HUMAN_VERIFICATION_REQUIRED");
       }
       await page.selectOption("#cmbRole", account.role || "0", { timeout: remaining() });
       await page.fill("#UserName", account.username, { timeout: remaining() });

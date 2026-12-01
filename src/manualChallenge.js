@@ -122,6 +122,10 @@ async function waitForManualChallenge({ page, account, label, isComplete }) {
         await applyAction(page, action);
         await takeScreenshot(page, challenge.id);
         updateChallenge(challenge.id, { status: "action_sent" });
+        if (await isComplete()) {
+          updateChallenge(challenge.id, { status: "passed" });
+          return true;
+        }
       }
       await sleep(300);
     }
