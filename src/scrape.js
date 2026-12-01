@@ -12,10 +12,11 @@ const crypto = require("./crypto");
 const messenger = require("./messenger");
 const { checkAndNotify } = require("./changeDetector");
 const { mergeGradeSnapshots, isLikelyGradeBaselineExpansion, isLikelyGradeSnapshotShrink } = require("./scrapeMerge");
-const { withSchoolScrapeLock } = require("./scrapeLock");
+const { withSchoolScrapeLock, acquireFullScrapeLock } = require("./scrapeLock");
 const syncProgress = require("./syncProgress");
 
 let progressRunId = null;
+let releaseFullScrapeLock = null;
 const BATCH_SIZE = 8; // Scrape all 8 pages in one login session to prevent duplicate logins
 const DELAY = 800; // Reduce delay to speed up scraping
 const MAX_RETRIES = 20;
@@ -496,6 +497,12 @@ async function main() {
   }
 
   const mode = parallel ? "PARALLEL" : "SEQUENTIAL";
+  const isFullScrape = !filterFbId && !filterUser;
+  releaseFullScrapeLock = isFullScrape ? acquireFullScrapeLock() : null;
+  if (isFullScrape && !releaseFullScrapeLock) {
+    console.log("Full scraper already running; exiting without duplicate run.");
+    return;
+  }
   progressRunId = syncProgress.startRun(accounts, { mode, useTor });
   console.log(`Scraping ${accounts.length} account(s), Tor: ${useTor ? "ON" : "OFF"}, Mode: ${mode}, Silent: ${silent}\n`);
 
@@ -596,6 +603,7 @@ if (require.main === module) {
       process.exit(1);
     })
     .finally(async () => {
+      if (typeof releaseFullScrapeLock === "function") releaseFullScrapeLock();
       // Disconnect MongoDB to prevent connection pool leak in child processes
       try {
         const mongoose = require("mongoose");

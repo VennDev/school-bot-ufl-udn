@@ -6,6 +6,7 @@ const LOCK_ROOT = process.env.SCHOOL_SCRAPE_LOCK_DIR || path.resolve(__dirname, 
 const STALE_MS = Math.max(1000, Number.parseInt(process.env.SCHOOL_SCRAPE_LOCK_STALE_MS || "3600000", 10) || 3600000);
 const WAIT_MS = Math.max(STALE_MS, Number.parseInt(process.env.SCHOOL_SCRAPE_LOCK_WAIT_MS || "2700000", 10) || 2700000);
 const POLL_MS = 2000;
+const FULL_SCRAPE_LOCK_PATH = process.env.SCHOOL_FULL_SCRAPE_LOCK_PATH || path.resolve(__dirname, "../data/full-scrape.lock");
 
 function lockKey(username) {
   const normalized = String(username || "").trim().replace(/\s+/g, " ").toLowerCase();
@@ -77,6 +78,36 @@ async function acquireSchoolScrapeLock(username) {
   return null;
 }
 
+function isProcessAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+}
+
+function acquireFullScrapeLock() {
+  fs.mkdirSync(path.dirname(FULL_SCRAPE_LOCK_PATH), { recursive: true, mode: 0o700 });
+  for (;;) {
+    try {
+      fs.mkdirSync(FULL_SCRAPE_LOCK_PATH, { mode: 0o700 });
+      fs.writeFileSync(path.join(FULL_SCRAPE_LOCK_PATH, "owner.json"), JSON.stringify({
+        pid: process.pid,
+        startedAt: new Date().toISOString(),
+      }), { mode: 0o600 });
+      return () => fs.rmSync(FULL_SCRAPE_LOCK_PATH, { recursive: true, force: true });
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      let owner = null;
+      try { owner = JSON.parse(fs.readFileSync(path.join(FULL_SCRAPE_LOCK_PATH, "owner.json"), "utf8")); } catch {}
+      if (owner && isProcessAlive(Number(owner.pid))) return null;
+      fs.rmSync(FULL_SCRAPE_LOCK_PATH, { recursive: true, force: true });
+    }
+  }
+}
+
 async function withSchoolScrapeLock(username, task) {
   const release = await acquireSchoolScrapeLock(username);
   if (!release) {
@@ -90,4 +121,4 @@ async function withSchoolScrapeLock(username, task) {
   }
 }
 
-module.exports = { acquireSchoolScrapeLock, withSchoolScrapeLock, lockKey };
+module.exports = { acquireSchoolScrapeLock, acquireFullScrapeLock, withSchoolScrapeLock, lockKey };
