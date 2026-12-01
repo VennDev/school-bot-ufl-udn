@@ -62,6 +62,10 @@ function isLoginOutcomeUrl(value) {
   return isLoginSuccessUrl(value) || isLoginFailureUrl(value);
 }
 
+function isHumanVerificationPage(page) {
+  return page.title().then(title => /human verification|security verification|captcha/i.test(title)).catch(() => false);
+}
+
 async function loadResult(account) {
   const row = await db.getScrapedData(account.fb_id);
   if (!row) return {};
@@ -163,6 +167,9 @@ async function scrapeBatch(account, pages, torProxy, silent = false, notifyLogin
       if (response && response.status() >= 400) {
         throw new Error(`HTTP_${response.status()}`);
       }
+      if (await isHumanVerificationPage(page)) {
+        throw new Error("HUMAN_VERIFICATION_REQUIRED");
+      }
       await page.selectOption("#cmbRole", account.role || "0", { timeout: remaining() });
       await page.fill("#UserName", account.username, { timeout: remaining() });
       await page.fill("#Password", account.password, { timeout: remaining() });
@@ -229,6 +236,7 @@ async function scrapeBatch(account, pages, torProxy, silent = false, notifyLogin
     await Promise.all(activeBrowsers.map((b) => b.close().catch(() => {})));
     
     const invalidCredentials = e.message === "INVALID_CREDENTIALS" || e.errors?.some(error => error.message === "INVALID_CREDENTIALS");
+    const humanVerification = e.message === "HUMAN_VERIFICATION_REQUIRED" || e.errors?.some(error => error.message === "HUMAN_VERIFICATION_REQUIRED");
     if (progressRunId) syncProgress.accountAttempt(progressRunId, account.fb_id, 0, `Đăng nhập thất bại: ${loginDetails.split(" | ")[0]}`);
     if (invalidCredentials) {
       await db.deleteUser(account.fb_id);
@@ -249,7 +257,7 @@ async function scrapeBatch(account, pages, torProxy, silent = false, notifyLogin
         }
       ]).catch(err => console.error(`  [${account.username}] Failed to send login failure button:`, err.message));
     }
-    return { scraped: {}, blocked: true, loginFailed: true, invalidCredentials };
+    return { scraped: {}, blocked: true, loginFailed: true, loginError: humanVerification ? "HUMAN_VERIFICATION_REQUIRED" : loginDetails.split(" | ")[0], invalidCredentials };
   }
 
   const scraped = {};
@@ -343,6 +351,7 @@ async function scrapeAccountUnlocked(account, torIdx, useTor, silent = false, no
   let attempt = 0;
   let consecutiveFails = 0;
   let loginFailures = 0;
+  let lastLoginError = null;
   const syncedThisRun = new Set();
   let suspectGradeSnapshot = false;
   const proxy = useTor ? socksUrl(torIdx) : null;
@@ -355,7 +364,8 @@ async function scrapeAccountUnlocked(account, torIdx, useTor, silent = false, no
     if (progressRunId) syncProgress.accountAttempt(progressRunId, account.fb_id, attempt, `Lần thử ${attempt}/${MAX_RETRIES}`);
     console.log(`\n  [${account.username}] Attempt ${attempt}/${MAX_RETRIES}: ${batch.map((p) => p.key).join(", ")}`);
 
-    const { scraped, blocked, loginFailed, invalidCredentials } = await scrapeBatch(account, batch, proxy, silent, notifyLoginFailure);
+    const { scraped, blocked, loginFailed, loginError, invalidCredentials } = await scrapeBatch(account, batch, proxy, silent, notifyLoginFailure);
+    if (loginError) lastLoginError = loginError;
     
     // Invalid credentials are definitive: do not retry 20 times or spam logs.
     if (invalidCredentials) {
@@ -376,7 +386,7 @@ async function scrapeAccountUnlocked(account, torIdx, useTor, silent = false, no
     const gotNew = Object.keys(scraped).length > 0;
     if (loginFailed) {
       loginFailures++;
-      if (loginFailures >= MAX_LOGIN_FAILURES) {
+      if (loginError === "HUMAN_VERIFICATION_REQUIRED" || loginFailures >= MAX_LOGIN_FAILURES) {
         console.log(`  [${account.username}] Login failed ${loginFailures} times; deferring account to next run.`);
         break;
       }
@@ -464,7 +474,7 @@ async function scrapeAccountUnlocked(account, torIdx, useTor, silent = false, no
       progressRunId,
       account.fb_id,
       pending.length ? "incomplete" : "complete",
-      pending.length ? `Thiếu: ${pending.map(p => p.label).join(", ")}` : null,
+      pending.length ? (lastLoginError || `Thiếu: ${pending.map(p => p.label).join(", ")}`) : null,
     );
   }
   return result;
