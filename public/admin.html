@@ -88,30 +88,6 @@
           </div>
         </div>
 
-        <div class="bg-white p-6 rounded-lg shadow-md space-y-4 border-l-4 border-purple-500">
-          <div class="flex items-center justify-between">
-            <h3 class="text-lg font-semibold text-gray-700">Xác minh portal thủ công</h3>
-            <span id="manual-challenge-status" class="text-xs text-gray-500">Không có challenge</span>
-          </div>
-          <p class="text-xs text-gray-500">Chỉ thao tác thủ công trên session scraper đang chờ. Không nhập password hoặc gửi cookie qua admin.</p>
-          <select id="manual-challenge-select" onchange="loadManualChallengeScreenshot()" class="w-full border border-gray-300 rounded px-3 py-2 text-sm"></select>
-          <div id="manual-challenge-frame" class="hidden overflow-auto rounded border bg-gray-50 p-2">
-            <img id="manual-challenge-image" alt="Portal verification" class="mx-auto" />
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <button onclick="manualChallengeClick()" class="rounded bg-purple-600 px-3 py-2 text-sm font-medium text-white hover:bg-purple-700">Click ảnh</button>
-            <button onclick="manualChallengeCancel()" class="rounded bg-gray-600 px-3 py-2 text-sm font-medium text-white hover:bg-gray-700">Hủy</button>
-          </div>
-          <p class="text-xs text-gray-400">Click ảnh: nhập tọa độ X/Y theo ảnh. Kéo slider: nhập 4 tọa độ.</p>
-          <div class="grid grid-cols-4 gap-2">
-            <input id="manual-x1" type="number" min="0" placeholder="X1" class="border rounded px-2 py-1 text-sm">
-            <input id="manual-y1" type="number" min="0" placeholder="Y1" class="border rounded px-2 py-1 text-sm">
-            <input id="manual-x2" type="number" min="0" placeholder="X2" class="border rounded px-2 py-1 text-sm">
-            <input id="manual-y2" type="number" min="0" placeholder="Y2" class="border rounded px-2 py-1 text-sm">
-          </div>
-          <button onclick="manualChallengeDrag()" class="w-full rounded bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700">Kéo slider</button>
-        </div>
-
         <!-- Test Notification Panel -->
         <div class="bg-white p-6 rounded-lg shadow-md space-y-4 border-l-4 border-orange-400">
           <h3 class="text-lg font-semibold text-gray-700">[!] Kiểm tra thông báo</h3>
@@ -1166,7 +1142,6 @@
       }
       const data = await res.json();
       renderSyncRuns(data.syncRuns || []);
-      loadManualChallenges();
       document.getElementById('stat-total-users').innerText = data.totalUsers;
       document.getElementById('stat-complete-users').innerText = data.completeUsers;
 
@@ -1207,71 +1182,6 @@
         `;
         tbody.appendChild(tr);
       });
-    }
-
-    let manualChallenges = [];
-    let manualChallengeTimer = null;
-
-    async function loadManualChallenges() {
-      const res = await fetch('/api/admin/manual-challenges', { headers: { 'Authorization': `Bearer ${token}` } });
-      if (!res.ok) return;
-      manualChallenges = (await res.json()).challenges.filter(c => ['waiting', 'action_sent'].includes(c.status));
-      const select = document.getElementById('manual-challenge-select');
-      const current = select.value;
-      select.innerHTML = manualChallenges.length
-        ? manualChallenges.map(c => `<option value="${escapeHTML(c.id)}">${escapeHTML(c.username)} · ${escapeHTML(c.status)} · ${new Date(c.createdAt).toLocaleTimeString('vi-VN')}</option>`).join('')
-        : '<option value="">Không có challenge đang chờ</option>';
-      if (manualChallenges.some(c => c.id === current)) select.value = current;
-      document.getElementById('manual-challenge-status').innerText = manualChallenges.length ? `${manualChallenges.length} challenge đang chờ` : 'Không có challenge';
-      document.getElementById('manual-challenge-frame').classList.toggle('hidden', !select.value);
-      if (select.value) loadManualChallengeScreenshot();
-    }
-
-    function selectedManualChallenge() {
-      return document.getElementById('manual-challenge-select').value;
-    }
-
-    let manualChallengeImageUrl = null;
-    async function loadManualChallengeScreenshot() {
-      const id = selectedManualChallenge();
-      if (!id) return;
-      const res = await fetch(`/api/admin/manual-challenges/${encodeURIComponent(id)}/screenshot`, {
-        headers: { 'Authorization': `Bearer ${token}` },
-        cache: 'no-store'
-      });
-      if (!res.ok) return;
-      if (manualChallengeImageUrl) URL.revokeObjectURL(manualChallengeImageUrl);
-      manualChallengeImageUrl = URL.createObjectURL(await res.blob());
-      document.getElementById('manual-challenge-image').src = manualChallengeImageUrl;
-      document.getElementById('manual-challenge-frame').classList.remove('hidden');
-    }
-
-    async function sendManualChallengeAction(action) {
-      const id = selectedManualChallenge();
-      if (!id) return alert('Không có challenge đang chờ.');
-      const res = await fetch(`/api/admin/manual-challenges/${encodeURIComponent(id)}/action`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-        body: JSON.stringify(action)
-      });
-      const data = await res.json();
-      if (!res.ok) alert(data.error || 'Không gửi được thao tác');
-      else loadManualChallengeScreenshot();
-    }
-
-    function manualChallengeClick() {
-      const x = Number(prompt('Tọa độ X theo ảnh:'));
-      const y = Number(prompt('Tọa độ Y theo ảnh:'));
-      if (Number.isFinite(x) && Number.isFinite(y)) sendManualChallengeAction({ type: 'click', x, y });
-    }
-
-    function manualChallengeDrag() {
-      const values = ['manual-x1', 'manual-y1', 'manual-x2', 'manual-y2'].map(id => Number(document.getElementById(id).value));
-      if (values.every(Number.isFinite)) sendManualChallengeAction({ type: 'drag', x1: values[0], y1: values[1], x2: values[2], y2: values[3] });
-    }
-
-    function manualChallengeCancel() {
-      sendManualChallengeAction({ type: 'cancel' });
     }
 
     async function loadSettings() {

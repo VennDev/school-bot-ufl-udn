@@ -14,7 +14,6 @@ const { ocrImageUrl } = require("./ocr");
 const { startScheduler } = require("./cron");
 const { PAGES, hasUsableData } = require("./pages");
 const syncProgress = require("./syncProgress");
-const manualChallenge = require("./manualChallenge");
 
 const app = express();
 app.use(express.json());
@@ -163,24 +162,6 @@ app.get("/api/admin/sync-progress/:runId", requireAdmin, (req, res) => {
   const run = syncProgress.readRun(req.params.runId);
   if (!run) return res.status(404).json({ error: "Sync run not found" });
   res.json(run);
-});
-
-app.get("/api/admin/manual-challenges", requireAdmin, (req, res) => {
-  res.json({ challenges: manualChallenge.listChallenges() });
-});
-
-app.get("/api/admin/manual-challenges/:id/screenshot", requireAdmin, (req, res) => {
-  const file = manualChallenge.screenshotFile(req.params.id);
-  if (!file || !fs.existsSync(file)) return res.status(404).send("Not found");
-  res.setHeader("Cache-Control", "no-store");
-  res.sendFile(file);
-});
-
-app.post("/api/admin/manual-challenges/:id/action", requireAdmin, (req, res) => {
-  if (!manualChallenge.writeAction(req.params.id, req.body)) {
-    return res.status(400).json({ error: "Invalid or expired manual challenge" });
-  }
-  res.json({ success: true });
 });
 
 app.post("/api/admin/sync-all", requireAdmin, (req, res) => {

@@ -14,7 +14,6 @@ const { checkAndNotify } = require("./changeDetector");
 const { mergeGradeSnapshots, isLikelyGradeBaselineExpansion, isLikelyGradeSnapshotShrink } = require("./scrapeMerge");
 const { withSchoolScrapeLock, acquireFullScrapeLock } = require("./scrapeLock");
 const syncProgress = require("./syncProgress");
-const { waitForManualChallenge } = require("./manualChallenge");
 
 let progressRunId = null;
 let releaseFullScrapeLock = null;
@@ -192,22 +191,7 @@ async function scrapeBatch(account, pages, torProxy, silent = false, notifyLogin
       if (response && response.status() >= 400) {
         throw new Error(`HTTP_${response.status()}`);
       }
-      if (await isHumanVerificationPage(page)) {
-        if (process.env.SCRAPER_MANUAL_CHALLENGE !== "true") throw new Error("HUMAN_VERIFICATION_REQUIRED");
-        const passed = await waitForManualChallenge({
-          page,
-          account,
-          label,
-          isComplete: async () => {
-            if (await isHumanVerificationPage(page)) return false;
-            return page.locator("#cmbRole").count().then(count => count > 0).catch(() => false);
-          },
-        });
-        if (!passed) throw new Error("HUMAN_VERIFICATION_REQUIRED");
-        deadline = Date.now() + LOGIN_TIMEOUT_MS;
-        await page.waitForURL(url => isLoginOutcomeUrl(url), { timeout: remaining() }).catch(() => {});
-        if (await page.locator("#cmbRole").count() === 0) throw new Error("HUMAN_VERIFICATION_REQUIRED");
-      }
+      if (await isHumanVerificationPage(page)) throw new Error("HUMAN_VERIFICATION_REQUIRED");
       await selectLoginRole(page, "0", remaining()); // Always use Sinh viên role.
       await page.waitForSelector("#UserName", { timeout: remaining() });
       await page.waitForSelector("#Password", { timeout: remaining() });
