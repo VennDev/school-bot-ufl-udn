@@ -14,7 +14,7 @@ const { checkAndNotify } = require("./changeDetector");
 const { mergeGradeSnapshots, isLikelyGradeBaselineExpansion, isLikelyGradeSnapshotShrink } = require("./scrapeMerge");
 const { withSchoolScrapeLock, acquireFullScrapeLock } = require("./scrapeLock");
 const syncProgress = require("./syncProgress");
-const { waitForManualChallenge, ACTION_TIMEOUT_MS } = require("./manualChallenge");
+const { waitForManualChallenge } = require("./manualChallenge");
 
 let progressRunId = null;
 let releaseFullScrapeLock = null;
