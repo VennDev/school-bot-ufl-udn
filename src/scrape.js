@@ -528,12 +528,14 @@ async function main() {
   const parallel = args.includes("--parallel");
   const silent = args.includes("--silent");
   const notifyLoginFailure = args.includes("--notify-login-failure");
+  const resumeIncomplete = args.includes("--resume");
   const accountFilter = args.find((a) => a.startsWith("--account="));
   const filterUser = accountFilter ? accountFilter.split("=")[1] : null;
   const fbIdFilter = args.find((a) => a.startsWith("--fb-id="));
   const filterFbId = fbIdFilter ? fbIdFilter.split("=")[1] : null;
 
   const isFullScrape = !filterFbId && !filterUser;
+  const forceFull = args.includes("--full");
   releaseFullScrapeLock = isFullScrape ? acquireFullScrapeLock() : null;
   if (isFullScrape && !releaseFullScrapeLock) {
     console.log("Full scraper already running; exiting without duplicate run.");
@@ -541,7 +543,7 @@ async function main() {
   }
 
   let rawAccounts = await db.getAllUsers();
-  if (isFullScrape) {
+  if (isFullScrape && resumeIncomplete && !forceFull) {
     syncProgress.recoverStaleRuns();
     const resumableFbIds = syncProgress.getResumableAccountIds();
     if (resumableFbIds.length) {

@@ -1144,6 +1144,8 @@
       renderSyncRuns(data.syncRuns || []);
       document.getElementById('stat-total-users').innerText = data.totalUsers;
       document.getElementById('stat-complete-users').innerText = data.completeUsers;
+      const provider = document.getElementById('display-ai-engine');
+      if (provider) provider.innerText = data.aiProvider || 'Chưa cấu hình';
 
       const btnBot = document.getElementById('btn-bot-status');
       if (data.botStatus === "unconfigured") {
@@ -1244,12 +1246,15 @@
     });
 
     async function toggleBot() {
-      const res = await fetch('/api/admin/toggle-bot', {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const data = await res.json();
-      if (data.success) loadStats();
+      try {
+        const res = await fetch('/api/admin/toggle-bot', {
+          method: 'POST', headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (res.status === 401 || res.status === 403) { logout(); return; }
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || 'Không thể đổi trạng thái bot');
+        loadStats();
+      } catch (error) { alert(`Lỗi: ${error.message}`); }
     }
 
     function statusLabel(status) {
@@ -1283,24 +1288,35 @@
     }
 
     async function triggerGlobalSync() {
-      if (!confirm("Bắt đầu chạy scraper ngầm cho toàn bộ hệ thống?")) return;
-      const res = await fetch('/api/admin/sync-all', {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const data = await res.json();
-      alert(data.message);
-      if (data.success) startProgressPolling();
+      if (!confirm("Bắt đầu chạy scraper ngầm cho TOÀN BỘ user đang lưu?")) return;
+      const btn = document.querySelector('[onclick="triggerGlobalSync()"]');
+      if (btn) { btn.disabled = true; btn.innerText = 'Đang khởi động...'; }
+      try {
+        const res = await fetch('/api/admin/sync-all', {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (res.status === 401 || res.status === 403) { logout(); return; }
+        const data = await res.json();
+        alert(data.message || data.error || 'Không thể chạy đồng bộ');
+        if (data.success) startProgressPolling();
+      } catch (error) {
+        alert(`Lỗi kết nối: ${error.message}`);
+      } finally {
+        if (btn) { btn.disabled = false; btn.innerText = 'Chạy đồng bộ toàn hệ thống'; }
+      }
     }
 
     async function syncSingleUser(username, fbId = '') {
-      const res = await fetch(`/api/admin/sync-user?fb_id=${encodeURIComponent(fbId)}`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const data = await res.json();
-      alert(data.message);
-      if (data.success) startProgressPolling();
+      try {
+        const res = await fetch(`/api/admin/sync-user?fb_id=${encodeURIComponent(fbId)}`, {
+          method: 'POST', headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (res.status === 401 || res.status === 403) { logout(); return; }
+        const data = await res.json();
+        alert(data.message || data.error || 'Không thể đồng bộ');
+        if (data.success) startProgressPolling();
+      } catch (error) { alert(`Lỗi kết nối: ${error.message}`); }
     }
 
     async function nukeAndResync(username, fbId = '') {
@@ -1389,11 +1405,15 @@
 
     async function deleteUser(fbId) {
       if (!confirm("Xác nhận xóa tài khoản người dùng và tất cả dữ liệu?")) return;
-      await fetch(`/api/admin/delete-user?fb_id=${fbId}`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      loadStats();
+      try {
+        const res = await fetch(`/api/admin/delete-user?fb_id=${encodeURIComponent(fbId)}`, {
+          method: 'POST', headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (res.status === 401 || res.status === 403) { logout(); return; }
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || 'Không thể xóa user');
+        loadStats();
+      } catch (error) { alert(`Lỗi: ${error.message}`); }
     }
 
     async function testClearAndSync() {

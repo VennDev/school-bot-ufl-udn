@@ -144,7 +144,7 @@ async function runScraper() {
   console.log(`[cron] Starting scheduled scrape: ${new Date().toISOString()}`);
   
   const mode = await db.getSystemSetting("scraper_mode", "parallel");
-  const cmd = `node ${scraperPath} --silent ${mode === "parallel" ? "--parallel" : ""}`;
+  const cmd = `node ${scraperPath} --silent --resume ${mode === "parallel" ? "--parallel" : ""}`;
 
   exec(cmd, { maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
     scraperRunning = false;

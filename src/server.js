@@ -150,6 +150,7 @@ app.get("/api/admin/stats", requireAdmin, async (req, res) => {
     completeUsers: completeCount,
     users: detailedUsers,
     botStatus,
+    aiProvider: await db.getSystemSetting("ai_provider", process.env.AI_PROVIDER || "custom"),
     syncRuns: syncProgress.listRuns(),
   });
 });
@@ -170,7 +171,7 @@ app.post("/api/admin/sync-all", requireAdmin, (req, res) => {
   }
   globalSyncRunning = true;
   const scraperPath = path.resolve(__dirname, "./scrape.js");
-  exec(`node ${scraperPath} --silent --parallel`, (err) => {
+  exec(`node ${scraperPath} --silent --parallel --full`, (err) => {
     globalSyncRunning = false;
     if (err) console.error("[admin-sync] Global failed:", err.message);
   });
@@ -364,10 +365,12 @@ app.post("/api/admin/clear-page", requireAdmin, async (req, res) => {
 });
 
 app.post("/api/admin/delete-user", requireAdmin, async (req, res) => {
-  const { fb_id } = req.query;
-  if (!fb_id) return res.status(400).json({ error: "Missing fb_id" });
+  const fbId = requireFbId(req.query.fb_id);
+  if (!fbId) return res.status(400).json({ error: "A valid numeric fb_id is required" });
+  const user = await db.getUser(fbId);
+  if (!user) return res.status(404).json({ error: "User not found" });
 
-  await db.deleteUser(fb_id);
+  await db.deleteUser(fbId);
   res.json({ success: true });
 });
 
