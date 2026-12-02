@@ -5,7 +5,7 @@ if (!global.crypto) {
 const express = require("express");
 const path = require("path");
 const fs = require("fs");
-const { exec } = require("child_process");
+const { exec, spawn } = require("child_process");
 const db = require("./db");
 const crypto = require("./crypto");
 const botRouter = require("./botRouter");
@@ -171,9 +171,18 @@ app.post("/api/admin/sync-all", requireAdmin, (req, res) => {
   }
   globalSyncRunning = true;
   const scraperPath = path.resolve(__dirname, "./scrape.js");
-  exec(`node ${scraperPath} --silent --parallel --full`, (err) => {
+  const child = spawn(process.execPath, [scraperPath, "--silent", "--parallel", "--full"], {
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  let stderr = "";
+  child.stderr.on("data", chunk => { stderr = (stderr + chunk).slice(-4000); });
+  child.on("error", err => {
     globalSyncRunning = false;
-    if (err) console.error("[admin-sync] Global failed:", err.message);
+    console.error("[admin-sync] Global failed to start:", err.message);
+  });
+  child.on("close", (code, signal) => {
+    globalSyncRunning = false;
+    if (code !== 0) console.error(`[admin-sync] Global exited code=${code} signal=${signal || "none"}${stderr ? `\\n${stderr}` : ""}`);
   });
   res.json({ success: true, message: "Bắt đầu chạy scraper ngầm cho toàn bộ users qua Tor." });
 });

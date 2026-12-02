@@ -1,4 +1,4 @@
-const { exec } = require("child_process");
+const { spawn } = require("child_process");
 const path = require("path");
 const db = require("./db");
 const messenger = require("./messenger");
@@ -147,15 +147,24 @@ async function runScraper({ resume = false, source = "scheduled" } = {}) {
   const scope = resume ? "--resume" : "--full";
   const cmd = `node ${scraperPath} --silent ${scope} ${mode === "parallel" ? "--parallel" : ""}`;
 
-  exec(cmd, { maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
+  const child = spawn(process.execPath, [scraperPath, "--silent", ...(resume ? ["--resume"] : ["--full"]), ...(mode === "parallel" ? ["--parallel"] : [])], {
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let stderr = "";
+  child.stdout.on("data", chunk => console.log(`[cron] ${source}: ${String(chunk).trimEnd()}`));
+  child.stderr.on("data", chunk => { stderr = (stderr + chunk).slice(-4000); });
+  child.on("error", err => {
     scraperRunning = false;
-    if (err) {
-      console.error(`[cron] ${source} scraper failed:`, err.message);
-      if (stderr) console.error(`[cron] ${source} scraper stderr:`, stderr.slice(-500));
+    console.error(`[cron] ${source} scraper failed to start:`, err.message);
+  });
+  child.on("close", (code, signal) => {
+    scraperRunning = false;
+    if (code !== 0) {
+      console.error(`[cron] ${source} scraper failed: code=${code} signal=${signal || "none"}`);
+      if (stderr) console.error(`[cron] ${source} scraper stderr:`, stderr);
       return;
     }
     console.log(`[cron] ${source} scraper completed successfully.`);
-    if (stdout) console.log(`[cron] ${source} scraper stdout (last 300):`, stdout.slice(-300));
   });
   return true;
 }
