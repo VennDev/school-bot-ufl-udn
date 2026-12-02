@@ -483,23 +483,23 @@ app.get("/api/admin/settings", requireAdmin, async (req, res) => {
   res.json({
     ai_provider: await db.getSystemSetting("ai_provider", process.env.AI_PROVIDER || "custom"),
     custom_ai_url: await db.getSystemSetting("custom_ai_url", process.env.CUSTOM_AI_URL || "https://api.xah.io"),
-    custom_ai_key: await db.getSystemSetting("custom_ai_key", process.env.CUSTOM_AI_KEY || "sk-fd9b9e1238c55a1e034267163a5b4ec8fa72e8fa8b1516879ecfd7300896ebaf"),
+    custom_ai_key: "",
     custom_ai_model: await db.getSystemSetting("custom_ai_model", process.env.CUSTOM_AI_MODEL || "phatchau036/gpt-5.6-luna"),
-    opencode_api_key: await db.getSystemSetting("opencode_api_key", process.env.OPENCODE_API_KEY || "public"),
+    opencode_api_key: "",
     opencode_model: await db.getSystemSetting("opencode_model", process.env.OPENCODE_MODEL || "mimo-v2.5-free"),
-    openai_api_key: await db.getSystemSetting("openai_api_key", process.env.OPENAI_API_KEY || ""),
-    gemini_api_key: await db.getSystemSetting("gemini_api_key", process.env.GEMINI_API_KEY || ""),
+    openai_api_key: "",
+    gemini_api_key: "",
     scraper_interval: await db.getSystemSetting("scraper_interval", "4"), // hours
     scraper_mode: await db.getSystemSetting("scraper_mode", "parallel"), // parallel / sequential
-    fb_page_token: await db.getSystemSetting("fb_page_token", process.env.FB_PAGE_TOKEN || ""),
+    fb_page_token: "",
     fb_page_id: await db.getSystemSetting("fb_page_id", process.env.FB_PAGE_ID || ""),
-    fb_user_token: await db.getSystemSetting("fb_user_token", process.env.FB_USER_TOKEN || ""),
-    fb_verify_token: await db.getSystemSetting("fb_verify_token", process.env.FB_VERIFY_TOKEN || ""),
-    fb_app_secret: await db.getSystemSetting("fb_app_secret", process.env.FB_APP_SECRET || ""),
+    fb_user_token: "",
+    fb_verify_token: "",
+    fb_app_secret: "",
     smtp_host: await db.getSystemSetting("smtp_host", ""),
     smtp_port: await db.getSystemSetting("smtp_port", "587"),
     smtp_user: await db.getSystemSetting("smtp_user", ""),
-    smtp_pass: await db.getSystemSetting("smtp_pass", ""),
+    smtp_pass: "",
     smtp_from: await db.getSystemSetting("smtp_from", "")
   });
 });
@@ -530,12 +530,12 @@ app.post("/api/admin/settings", requireAdmin, async (req, res) => {
   
   if (ai_provider) await db.saveSystemSetting("ai_provider", ai_provider);
   if (custom_ai_url !== undefined) await db.saveSystemSetting("custom_ai_url", custom_ai_url);
-  if (custom_ai_key !== undefined) await db.saveSystemSetting("custom_ai_key", custom_ai_key);
+  if (custom_ai_key) await db.saveSystemSetting("custom_ai_key", custom_ai_key);
   if (custom_ai_model !== undefined) await db.saveSystemSetting("custom_ai_model", custom_ai_model);
-  if (opencode_api_key !== undefined) await db.saveSystemSetting("opencode_api_key", opencode_api_key);
+  if (opencode_api_key) await db.saveSystemSetting("opencode_api_key", opencode_api_key);
   if (opencode_model !== undefined) await db.saveSystemSetting("opencode_model", opencode_model);
-  if (openai_api_key !== undefined) await db.saveSystemSetting("openai_api_key", openai_api_key);
-  if (gemini_api_key !== undefined) await db.saveSystemSetting("gemini_api_key", gemini_api_key);
+  if (openai_api_key) await db.saveSystemSetting("openai_api_key", openai_api_key);
+  if (gemini_api_key) await db.saveSystemSetting("gemini_api_key", gemini_api_key);
   if (scraper_interval) await db.saveSystemSetting("scraper_interval", scraper_interval);
   if (scraper_mode) await db.saveSystemSetting("scraper_mode", scraper_mode);
   if (fb_page_token) await db.saveSystemSetting("fb_page_token", fb_page_token);
@@ -546,7 +546,7 @@ app.post("/api/admin/settings", requireAdmin, async (req, res) => {
   if (smtp_host !== undefined) await db.saveSystemSetting("smtp_host", smtp_host);
   if (smtp_port !== undefined) await db.saveSystemSetting("smtp_port", smtp_port);
   if (smtp_user !== undefined) await db.saveSystemSetting("smtp_user", smtp_user);
-  if (smtp_pass !== undefined) await db.saveSystemSetting("smtp_pass", smtp_pass);
+  if (smtp_pass) await db.saveSystemSetting("smtp_pass", smtp_pass);
   if (smtp_from !== undefined) await db.saveSystemSetting("smtp_from", smtp_from);
 
   res.json({ success: true, message: "Cấu hình hệ thống đã được lưu." });
