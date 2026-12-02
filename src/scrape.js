@@ -31,6 +31,7 @@ function computeMaxParallel(totalAccounts) {
 const PAGE_TIMEOUT_MS = Math.max(30000, Number.parseInt(process.env.SCRAPER_PAGE_TIMEOUT_MS || "120000", 10) || 120000);
 const LOGIN_TIMEOUT_MS = Math.max(5000, Number.parseInt(process.env.SCRAPER_LOGIN_TIMEOUT_MS || "30000", 10) || 30000);
 const MAX_LOGIN_FAILURES = Math.max(1, Number.parseInt(process.env.SCRAPER_MAX_LOGIN_FAILURES || "3", 10) || 3);
+const MAX_HUMAN_VERIFICATION_RETRIES = Math.max(1, Number.parseInt(process.env.SCRAPER_MAX_HUMAN_VERIFICATION_RETRIES || "3", 10) || 3);
 const BROWSER_CLOSED_RE = /(?:Target page|context or browser has been closed|Browser has been closed|Target closed|Browser closed)/i;
 const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
 
@@ -268,7 +269,7 @@ async function scrapeBatch(account, pages, torProxy, silent = false, notifyLogin
           payload: "LOGIN_POSTBACK"
         }
       ]).catch(err => console.error(`  [${account.username}] Failed to send login failure button:`, err.message));
-    } else if (!silent) {
+    } else if (!silent && !humanVerification) {
       await db.deleteUser(account.fb_id);
       await messenger.sendButtons(account.fb_id, "[X] Đăng nhập thất bại. Mã sinh viên hoặc mật khẩu cổng sinh viên không chính xác. Nhấn nút bên dưới để thử đăng nhập lại:", [
         {
@@ -372,6 +373,7 @@ async function scrapeAccountUnlocked(account, torIdx, useTor, silent = false, no
   let attempt = 0;
   let consecutiveFails = 0;
   let loginFailures = 0;
+  let humanVerificationFailures = 0;
   let lastLoginError = null;
   const syncedThisRun = new Set();
   let suspectGradeSnapshot = false;
@@ -406,13 +408,23 @@ async function scrapeAccountUnlocked(account, torIdx, useTor, silent = false, no
 
     const gotNew = Object.keys(scraped).length > 0;
     if (loginFailed) {
-      loginFailures++;
-      if (loginError === "HUMAN_VERIFICATION_REQUIRED" || loginFailures >= MAX_LOGIN_FAILURES) {
-        console.log(`  [${account.username}] Login failed ${loginFailures} times; deferring account to next run.`);
-        break;
+      if (loginError === "HUMAN_VERIFICATION_REQUIRED") {
+        humanVerificationFailures++;
+        if (humanVerificationFailures >= MAX_HUMAN_VERIFICATION_RETRIES) {
+          console.log(`  [${account.username}] Human verification failed ${humanVerificationFailures} times; deferring account to next run.`);
+          break;
+        }
+        console.log(`  [${account.username}] Human verification failed ${humanVerificationFailures}/${MAX_HUMAN_VERIFICATION_RETRIES}; retrying after Tor rotation.`);
+      } else {
+        loginFailures++;
+        if (loginFailures >= MAX_LOGIN_FAILURES) {
+          console.log(`  [${account.username}] Login failed ${loginFailures} times; deferring account to next run.`);
+          break;
+        }
       }
     } else if (gotNew) {
       loginFailures = 0;
+      humanVerificationFailures = 0;
     }
     let gradeSnapshotShrankThisAttempt = false;
     for (const [key, value] of Object.entries(scraped)) {
