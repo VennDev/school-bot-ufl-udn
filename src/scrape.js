@@ -571,9 +571,10 @@ async function main() {
 
   const mode = parallel ? "PARALLEL" : "SEQUENTIAL";
   let privateTor = null;
+  let privateTorIdx = 0;
   if (useTor && !parallel) {
     // Reserve indices above full-scrape pool (0-4) so new-user syncs do not share one SOCKS port.
-    const privateTorIdx = 10 + (process.pid % 1000);
+    privateTorIdx = 10 + (process.pid % 1000);
     privateTor = await startTorInstance(privateTorIdx);
     if (!privateTor) {
       console.log("Failed to start private Tor instance for account scrape.");
@@ -630,7 +631,7 @@ async function main() {
     while (queue.length > 0 && processed < accounts.length * 2) {
       const account = queue[index % queue.length];
       console.log(`\n=== ${account.label || account.username} ===`);
-      await scrapeAccount(account, privateTor ? privateTor.idx : 0, useTor, silent, notifyLoginFailure);
+      await scrapeAccount(account, privateTor ? privateTorIdx : 0, useTor, silent, notifyLoginFailure);
       processed++;
       const result = await loadResult(account);
       const done = Object.keys(result).length;
@@ -649,7 +650,7 @@ async function main() {
         index++;
       }
       if (useTor && queue.length > 0) {
-        await rotateIP(privateTor ? privateTor.idx : 0);
+        await rotateIP(privateTor ? privateTorIdx : 0);
       }
     }
     if (privateTor) stopAllTor();
