@@ -130,32 +130,34 @@ async function checkExamReminders() {
   }
 }
 
-async function runScraper() {
+async function runScraper({ resume = false, source = "scheduled" } = {}) {
   if (scraperRunning) {
-    console.log("[cron] Scraper skipped: previous run still in progress.");
-    return;
+    console.log(`[cron] Scraper skipped (${source}): previous run still in progress.`);
+    return false;
   }
   const botStatus = await db.getSystemSetting("bot_status", "running");
   if (botStatus === "stopped") {
-    console.log("[cron] Scraper skipped: Bot is stopped.");
-    return;
+    console.log(`[cron] Scraper skipped (${source}): Bot is stopped.`);
+    return false;
   }
   scraperRunning = true;
-  console.log(`[cron] Starting scheduled scrape: ${new Date().toISOString()}`);
-  
+  console.log(`[cron] Starting ${source} scrape: ${new Date().toISOString()}`);
+
   const mode = await db.getSystemSetting("scraper_mode", "parallel");
-  const cmd = `node ${scraperPath} --silent --resume ${mode === "parallel" ? "--parallel" : ""}`;
+  const scope = resume ? "--resume" : "--full";
+  const cmd = `node ${scraperPath} --silent ${scope} ${mode === "parallel" ? "--parallel" : ""}`;
 
   exec(cmd, { maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
     scraperRunning = false;
     if (err) {
-      console.error("[cron] Scraper failed:", err.message);
-      if (stderr) console.error("[cron] Scraper stderr:", stderr.slice(-500));
+      console.error(`[cron] ${source} scraper failed:`, err.message);
+      if (stderr) console.error(`[cron] ${source} scraper stderr:`, stderr.slice(-500));
       return;
     }
-    console.log("[cron] Scraper completed successfully.");
-    if (stdout) console.log("[cron] Scraper stdout (last 300):", stdout.slice(-300));
+    console.log(`[cron] ${source} scraper completed successfully.`);
+    if (stdout) console.log(`[cron] ${source} scraper stdout (last 300):`, stdout.slice(-300));
   });
+  return true;
 }
 
 let schedulerTimeout = null;
@@ -178,7 +180,7 @@ async function scheduleNextRun() {
 
   if (schedulerTimeout) clearTimeout(schedulerTimeout);
   schedulerTimeout = setTimeout(async () => {
-    await runScraper();
+    await runScraper({ source: "scheduled" });
     await scheduleNextRun();
   }, delayMs);
 }
@@ -191,7 +193,7 @@ async function startScheduler() {
 
   if (syncOnStart || (resumeOnStart && syncProgress.getResumableAccountIds().length > 0)) {
     console.log(syncOnStart ? "[cron] Starting scraper on startup." : "[cron] Resuming incomplete scraper run on startup.");
-    await runScraper();
+    await runScraper({ resume: !syncOnStart, source: syncOnStart ? "startup" : "resume" });
   } else {
     console.log("[cron] Startup scrape disabled. Set SCRAPER_SYNC_ON_START=true to enable it.");
   }
