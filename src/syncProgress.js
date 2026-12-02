@@ -233,14 +233,13 @@ function recoverStaleRuns() {
 }
 
 function getResumableAccountIds() {
-  for (const run of listRunSnapshots()) {
-    if (run.status !== "incomplete" || (run.totalAccounts || 0) <= 1) continue;
-    const ids = (run.accounts || [])
-      .filter(account => ["queued", "incomplete"].includes(account.status))
-      .map(account => account.fbId);
-    if (ids.length) return ids;
-  }
-  return [];
+  // Ignore stale incomplete runs once a newer full run finished; otherwise the same
+  // old queue can make every scheduled run scrape only its leftover accounts.
+  const latestFullRun = listRunSnapshots().find(run => (run.totalAccounts || 0) > 1);
+  if (!latestFullRun || latestFullRun.status !== "incomplete") return [];
+  return latestFullRun.accounts
+    .filter(account => ["queued", "incomplete"].includes(account.status))
+    .map(account => account.fbId);
 }
 
 function readRun(runId) {
