@@ -488,27 +488,33 @@ app.get("/api/admin/usage-stats", requireAdmin, async (req, res) => {
   }
 });
 
+function maskAdminSecret(value) {
+  const secret = String(value || "");
+  return secret ? `••••••••${secret.slice(-4)}` : "";
+}
+
 app.get("/api/admin/settings", requireAdmin, async (req, res) => {
+  const secret = async (key, fallback = "") => maskAdminSecret(await db.getSystemSetting(key, fallback));
   res.json({
     ai_provider: await db.getSystemSetting("ai_provider", process.env.AI_PROVIDER || "custom"),
     custom_ai_url: await db.getSystemSetting("custom_ai_url", process.env.CUSTOM_AI_URL || "https://api.xah.io"),
-    custom_ai_key: "",
+    custom_ai_key: await secret("custom_ai_key", process.env.CUSTOM_AI_KEY || ""),
     custom_ai_model: await db.getSystemSetting("custom_ai_model", process.env.CUSTOM_AI_MODEL || "phatchau036/gpt-5.6-luna"),
-    opencode_api_key: "",
+    opencode_api_key: await secret("opencode_api_key", process.env.OPENCODE_API_KEY || "public"),
     opencode_model: await db.getSystemSetting("opencode_model", process.env.OPENCODE_MODEL || "mimo-v2.5-free"),
-    openai_api_key: "",
-    gemini_api_key: "",
+    openai_api_key: await secret("openai_api_key", process.env.OPENAI_API_KEY || ""),
+    gemini_api_key: await secret("gemini_api_key", process.env.GEMINI_API_KEY || ""),
     scraper_interval: await db.getSystemSetting("scraper_interval", "4"), // hours
     scraper_mode: await db.getSystemSetting("scraper_mode", "parallel"), // parallel / sequential
-    fb_page_token: "",
+    fb_page_token: await secret("fb_page_token", process.env.FB_PAGE_TOKEN || ""),
     fb_page_id: await db.getSystemSetting("fb_page_id", process.env.FB_PAGE_ID || ""),
-    fb_user_token: "",
-    fb_verify_token: "",
-    fb_app_secret: "",
+    fb_user_token: await secret("fb_user_token", process.env.FB_USER_TOKEN || ""),
+    fb_verify_token: await secret("fb_verify_token", process.env.FB_VERIFY_TOKEN || ""),
+    fb_app_secret: await secret("fb_app_secret", process.env.FB_APP_SECRET || ""),
     smtp_host: await db.getSystemSetting("smtp_host", ""),
     smtp_port: await db.getSystemSetting("smtp_port", "587"),
     smtp_user: await db.getSystemSetting("smtp_user", ""),
-    smtp_pass: "",
+    smtp_pass: await secret("smtp_pass"),
     smtp_from: await db.getSystemSetting("smtp_from", "")
   });
 });
