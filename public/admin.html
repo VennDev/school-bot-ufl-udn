@@ -249,6 +249,18 @@
                 <input type="password" id="opencode_api_key" class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
               </div>
               <div>
+                <label class="block text-xs font-medium text-gray-600 mb-1">OpenAI API Key</label>
+                <input type="password" id="openai_api_key" class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-gray-600 mb-1">Gemini API Key</label>
+                <input type="password" id="gemini_api_key" class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-gray-600 mb-1">AI Temperature</label>
+                <input type="number" id="ai_temperature" min="0" max="1" step="0.05" class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+              </div>
+              <div>
                 <label class="block text-xs font-medium text-gray-600 mb-1">Model AI (OpenCode Zen)</label>
                 <select id="opencode_model" class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
                   <optgroup label="🌟 Free Models (Nhanh & Ổn định)">
@@ -1191,23 +1203,32 @@
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await res.json();
+      const setSecretInput = (id, value) => {
+        const input = document.getElementById(id);
+        if (!input) return;
+        input.value = '';
+        input.placeholder = value || 'Chưa cấu hình — nhập giá trị mới';
+      };
       if (document.getElementById('ai_provider')) document.getElementById('ai_provider').value = data.ai_provider || 'custom';
       if (document.getElementById('custom_ai_url')) document.getElementById('custom_ai_url').value = data.custom_ai_url || '';
-      if (document.getElementById('custom_ai_key')) { document.getElementById('custom_ai_key').value = data.custom_ai_key || ''; document.getElementById('custom_ai_key').placeholder = data.custom_ai_key || 'Chưa cấu hình — nhập giá trị mới'; }
+      setSecretInput('custom_ai_key', data.custom_ai_key);
       if (document.getElementById('custom_ai_model')) document.getElementById('custom_ai_model').value = data.custom_ai_model || 'phatchau036/gpt-5.6-luna';
-      document.getElementById('opencode_api_key').value = data.opencode_api_key || ''; document.getElementById('opencode_api_key').placeholder = data.opencode_api_key || 'Chưa cấu hình — nhập giá trị mới';
+      setSecretInput('opencode_api_key', data.opencode_api_key);
+      setSecretInput('openai_api_key', data.openai_api_key);
+      setSecretInput('gemini_api_key', data.gemini_api_key);
+      document.getElementById('ai_temperature').value = data.ai_temperature || '0.35';
       document.getElementById('opencode_model').value = data.opencode_model;
       document.getElementById('scraper_interval').value = data.scraper_interval;
       document.getElementById('scraper_mode').value = data.scraper_mode;
-      document.getElementById('fb_page_token').value = data.fb_page_token || ''; document.getElementById('fb_page_token').placeholder = data.fb_page_token || 'Chưa cấu hình — nhập giá trị mới';
+      setSecretInput('fb_page_token', data.fb_page_token);
       document.getElementById('fb_page_id').value = data.fb_page_id || '';
-      document.getElementById('fb_user_token').value = data.fb_user_token || ''; document.getElementById('fb_user_token').placeholder = data.fb_user_token || 'Chưa cấu hình — nhập giá trị mới';
-      document.getElementById('fb_verify_token').value = data.fb_verify_token || ''; document.getElementById('fb_verify_token').placeholder = data.fb_verify_token || 'Chưa cấu hình — nhập giá trị mới';
-      document.getElementById('fb_app_secret').value = data.fb_app_secret || ''; document.getElementById('fb_app_secret').placeholder = data.fb_app_secret || 'Chưa cấu hình — nhập giá trị mới';
+      setSecretInput('fb_user_token', data.fb_user_token);
+      setSecretInput('fb_verify_token', data.fb_verify_token);
+      setSecretInput('fb_app_secret', data.fb_app_secret);
       document.getElementById('smtp_host').value = data.smtp_host || '';
       document.getElementById('smtp_port').value = data.smtp_port || '587';
       document.getElementById('smtp_user').value = data.smtp_user || '';
-      document.getElementById('smtp_pass').value = data.smtp_pass || ''; document.getElementById('smtp_pass').placeholder = data.smtp_pass || 'Chưa cấu hình — nhập giá trị mới';
+      setSecretInput('smtp_pass', data.smtp_pass);
       document.getElementById('smtp_from').value = data.smtp_from || '';
       document.getElementById('display-webhook-url').innerText = window.location.origin + '/webhook';
     }
@@ -1227,6 +1248,9 @@
           custom_ai_model: document.getElementById('custom_ai_model') ? document.getElementById('custom_ai_model').value : 'phatchau036/gpt-5.6-luna',
           opencode_api_key: document.getElementById('opencode_api_key').value,
           opencode_model: document.getElementById('opencode_model').value,
+          openai_api_key: document.getElementById('openai_api_key').value,
+          gemini_api_key: document.getElementById('gemini_api_key').value,
+          ai_temperature: document.getElementById('ai_temperature').value,
           scraper_interval: document.getElementById('scraper_interval').value,
           scraper_mode: document.getElementById('scraper_mode').value,
           fb_page_token: document.getElementById('fb_page_token').value,

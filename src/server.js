@@ -499,9 +499,10 @@ app.get("/api/admin/settings", requireAdmin, async (req, res) => {
     ai_provider: await db.getSystemSetting("ai_provider", process.env.AI_PROVIDER || "custom"),
     custom_ai_url: await db.getSystemSetting("custom_ai_url", process.env.CUSTOM_AI_URL || "https://api.xah.io"),
     custom_ai_key: await secret("custom_ai_key", process.env.CUSTOM_AI_KEY || ""),
-    custom_ai_model: await db.getSystemSetting("custom_ai_model", process.env.CUSTOM_AI_MODEL || "phatchau036/gpt-5.6-luna"),
+    custom_ai_model: await db.getSystemSetting("custom_ai_model", process.env.CUSTOM_AI_MODEL || "cuong5a115a11/deepseek-v4.1-flash"),
     opencode_api_key: await secret("opencode_api_key", process.env.OPENCODE_API_KEY || "public"),
     opencode_model: await db.getSystemSetting("opencode_model", process.env.OPENCODE_MODEL || "mimo-v2.5-free"),
+    ai_temperature: await db.getSystemSetting("ai_temperature", process.env.AI_TEMPERATURE || "0.35"),
     openai_api_key: await secret("openai_api_key", process.env.OPENAI_API_KEY || ""),
     gemini_api_key: await secret("gemini_api_key", process.env.GEMINI_API_KEY || ""),
     scraper_interval: await db.getSystemSetting("scraper_interval", "4"), // hours
@@ -527,6 +528,7 @@ app.post("/api/admin/settings", requireAdmin, async (req, res) => {
     custom_ai_model,
     opencode_api_key,
     opencode_model,
+    ai_temperature,
     openai_api_key,
     gemini_api_key,
     scraper_interval,
@@ -549,6 +551,7 @@ app.post("/api/admin/settings", requireAdmin, async (req, res) => {
   if (custom_ai_model !== undefined) await db.saveSystemSetting("custom_ai_model", custom_ai_model);
   if (opencode_api_key) await db.saveSystemSetting("opencode_api_key", opencode_api_key);
   if (opencode_model !== undefined) await db.saveSystemSetting("opencode_model", opencode_model);
+  if (ai_temperature !== undefined) await db.saveSystemSetting("ai_temperature", ai_temperature);
   if (openai_api_key) await db.saveSystemSetting("openai_api_key", openai_api_key);
   if (gemini_api_key) await db.saveSystemSetting("gemini_api_key", gemini_api_key);
   if (scraper_interval) await db.saveSystemSetting("scraper_interval", scraper_interval);
