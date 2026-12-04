@@ -1198,6 +1198,55 @@
       });
     }
 
+    function askRevealPassword() {
+      return new Promise(resolve => {
+        const overlay = document.createElement('div');
+        overlay.className = 'fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4';
+        overlay.innerHTML = `<form class="w-full max-w-sm rounded-lg bg-white p-5 shadow-xl">
+          <label class="mb-2 block text-sm font-medium text-gray-700">Nhập lại mật khẩu Admin</label>
+          <input type="password" required autocomplete="current-password" class="w-full rounded border border-gray-300 px-3 py-2">
+          <div class="mt-4 flex justify-end gap-2">
+            <button type="button" data-cancel class="rounded bg-gray-200 px-3 py-2 text-sm">Hủy</button>
+            <button type="submit" class="rounded bg-blue-600 px-3 py-2 text-sm text-white">Hiện</button>
+          </div>
+        </form>`;
+        const finish = value => { overlay.remove(); resolve(value); };
+        overlay.querySelector('form').onsubmit = event => { event.preventDefault(); finish(overlay.querySelector('input').value); };
+        overlay.querySelector('[data-cancel]').onclick = () => finish(null);
+        document.body.appendChild(overlay);
+        overlay.querySelector('input').focus();
+      });
+    }
+
+    async function revealSecret(id, input, button) {
+      const password = await askRevealPassword();
+      if (password === null) return;
+      const res = await fetch('/api/admin/reveal-secret', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ key: id, password })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || 'Không thể hiện secret');
+        return;
+      }
+      input.type = 'text';
+      input.value = data.value || '';
+      input.placeholder = '';
+      button.textContent = 'Ẩn';
+      button.onclick = () => {
+        input.type = 'password';
+        input.value = '';
+        input.placeholder = input.dataset.masked || 'Chưa cấu hình — nhập giá trị mới';
+        button.textContent = 'Hiện';
+        button.onclick = () => revealSecret(id, input, button);
+      };
+    }
+
     async function loadSettings() {
       const res = await fetch('/api/admin/settings', {
         headers: { 'Authorization': `Bearer ${token}` }
@@ -1206,8 +1255,20 @@
       const setSecretInput = (id, value) => {
         const input = document.getElementById(id);
         if (!input) return;
+        input.type = 'password';
         input.value = '';
-        input.placeholder = value || 'Chưa cấu hình — nhập giá trị mới';
+        input.dataset.masked = value || 'Chưa cấu hình — nhập giá trị mới';
+        input.placeholder = input.dataset.masked;
+        let button = document.getElementById(`${id}-reveal`);
+        if (!button) {
+          button = document.createElement('button');
+          button.id = `${id}-reveal`;
+          button.type = 'button';
+          button.className = 'mt-1 text-xs text-blue-600 hover:text-blue-800';
+          input.insertAdjacentElement('afterend', button);
+        }
+        button.textContent = 'Hiện';
+        button.onclick = () => revealSecret(id, input, button);
       };
       if (document.getElementById('ai_provider')) document.getElementById('ai_provider').value = data.ai_provider || 'custom';
       if (document.getElementById('custom_ai_url')) document.getElementById('custom_ai_url').value = data.custom_ai_url || '';

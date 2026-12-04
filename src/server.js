@@ -30,6 +30,7 @@ app.get("/privacy", (req, res) => {
 const pIndex = process.argv.indexOf('-p');
 const PORT = process.env.PORT || (pIndex !== -1 ? process.argv[pIndex + 1] : null) || process.argv[2] || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "admin123";
+const ADMIN_REVEAL_PASSWORD = process.env.ADMIN_REVEAL_PASSWORD || ADMIN_PASSWORD;
 const MOCK_TOKEN = crypto.encrypt("admin-session");
 
 function requireFbId(value) {
@@ -488,36 +489,58 @@ app.get("/api/admin/usage-stats", requireAdmin, async (req, res) => {
   }
 });
 
+const ADMIN_SECRET_FALLBACKS = {
+  custom_ai_key: process.env.CUSTOM_AI_KEY || "",
+  opencode_api_key: process.env.OPENCODE_API_KEY || "public",
+  openai_api_key: process.env.OPENAI_API_KEY || "",
+  gemini_api_key: process.env.GEMINI_API_KEY || "",
+  fb_page_token: process.env.FB_PAGE_TOKEN || "",
+  fb_user_token: process.env.FB_USER_TOKEN || "",
+  fb_verify_token: process.env.FB_VERIFY_TOKEN || "",
+  fb_app_secret: process.env.FB_APP_SECRET || "",
+  smtp_pass: ""
+};
+const ADMIN_SECRET_KEYS = new Set(Object.keys(ADMIN_SECRET_FALLBACKS));
+
 function maskAdminSecret(value) {
   const secret = String(value || "");
   return secret ? `••••••••${secret.slice(-4)}` : "";
 }
 
+const getAdminSecret = (key) => db.getSystemSetting(key, ADMIN_SECRET_FALLBACKS[key] || "");
+
 app.get("/api/admin/settings", requireAdmin, async (req, res) => {
-  const secret = async (key, fallback = "") => maskAdminSecret(await db.getSystemSetting(key, fallback));
+  const secret = async (key) => maskAdminSecret(await getAdminSecret(key));
   res.json({
     ai_provider: await db.getSystemSetting("ai_provider", process.env.AI_PROVIDER || "custom"),
     custom_ai_url: await db.getSystemSetting("custom_ai_url", process.env.CUSTOM_AI_URL || "https://api.xah.io"),
-    custom_ai_key: await secret("custom_ai_key", process.env.CUSTOM_AI_KEY || ""),
+    custom_ai_key: await secret("custom_ai_key"),
     custom_ai_model: await db.getSystemSetting("custom_ai_model", process.env.CUSTOM_AI_MODEL || "cuong5a115a11/deepseek-v4.1-flash"),
-    opencode_api_key: await secret("opencode_api_key", process.env.OPENCODE_API_KEY || "public"),
+    opencode_api_key: await secret("opencode_api_key"),
     opencode_model: await db.getSystemSetting("opencode_model", process.env.OPENCODE_MODEL || "mimo-v2.5-free"),
     ai_temperature: await db.getSystemSetting("ai_temperature", process.env.AI_TEMPERATURE || "0.35"),
-    openai_api_key: await secret("openai_api_key", process.env.OPENAI_API_KEY || ""),
-    gemini_api_key: await secret("gemini_api_key", process.env.GEMINI_API_KEY || ""),
+    openai_api_key: await secret("openai_api_key"),
+    gemini_api_key: await secret("gemini_api_key"),
     scraper_interval: await db.getSystemSetting("scraper_interval", "4"), // hours
     scraper_mode: await db.getSystemSetting("scraper_mode", "parallel"), // parallel / sequential
-    fb_page_token: await secret("fb_page_token", process.env.FB_PAGE_TOKEN || ""),
+    fb_page_token: await secret("fb_page_token"),
     fb_page_id: await db.getSystemSetting("fb_page_id", process.env.FB_PAGE_ID || ""),
-    fb_user_token: await secret("fb_user_token", process.env.FB_USER_TOKEN || ""),
-    fb_verify_token: await secret("fb_verify_token", process.env.FB_VERIFY_TOKEN || ""),
-    fb_app_secret: await secret("fb_app_secret", process.env.FB_APP_SECRET || ""),
+    fb_user_token: await secret("fb_user_token"),
+    fb_verify_token: await secret("fb_verify_token"),
+    fb_app_secret: await secret("fb_app_secret"),
     smtp_host: await db.getSystemSetting("smtp_host", ""),
     smtp_port: await db.getSystemSetting("smtp_port", "587"),
     smtp_user: await db.getSystemSetting("smtp_user", ""),
     smtp_pass: await secret("smtp_pass"),
     smtp_from: await db.getSystemSetting("smtp_from", "")
   });
+});
+
+app.post("/api/admin/reveal-secret", requireAdmin, async (req, res) => {
+  const { key, password } = req.body || {};
+  if (!ADMIN_SECRET_KEYS.has(key)) return res.status(400).json({ error: "Invalid secret key" });
+  if (password !== ADMIN_REVEAL_PASSWORD) return res.status(401).json({ error: "Incorrect password" });
+  res.json({ success: true, value: await getAdminSecret(key) });
 });
 
 app.post("/api/admin/settings", requireAdmin, async (req, res) => {
