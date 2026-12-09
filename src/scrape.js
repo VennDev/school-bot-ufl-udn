@@ -523,6 +523,11 @@ async function scrapeAccount(account, torIdx, useTor, silent = false, notifyLogi
 }
 
 async function main() {
+  const scraperStatus = await db.getSystemSetting("scraper_status", "running");
+  if (scraperStatus === "stopped") {
+    console.log("Scraper disabled (scraper_status=stopped); exiting.");
+    return;
+  }
   const args = process.argv.slice(2);
   const useTor = !args.includes("--no-tor") && !args.includes("--direct");
   const parallel = args.includes("--parallel");
@@ -675,7 +680,7 @@ async function main() {
   }
 }
 
-module.exports = { computeMaxParallel };
+module.exports = { computeMaxParallel, main };
 
 if (require.main === module) {
   main()

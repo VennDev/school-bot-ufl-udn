@@ -60,16 +60,23 @@
               <span class="text-sm text-gray-600">AI Engine:</span>
               <span id="display-ai-engine" class="font-medium text-blue-600">OpenCode Free</span>
             </div>
-            <div class="flex justify-between items-center pt-2">
+            <div class="flex justify-between items-center pt-2 border-b pb-2">
               <span class="text-sm text-gray-600">Trạng thái Bot:</span>
               <button onclick="toggleBot()" id="btn-bot-status" class="px-3 py-1 rounded text-xs font-bold transition"></button>
+            </div>
+            <div class="flex justify-between items-center pt-2">
+              <span class="text-sm text-gray-600">Scraper toàn hệ thống:</span>
+              <button onclick="toggleScraper()" id="btn-scraper-status" class="px-3 py-1 rounded text-xs font-bold transition"></button>
             </div>
           </div>
         </div>
 
         <div class="bg-white p-6 rounded-lg shadow-md space-y-4">
-          <h3 class="text-lg font-semibold text-gray-700">[*] Điều khiển Scraper</h3>
-          <button onclick="triggerGlobalSync()" class="w-full bg-blue-600 text-white font-medium py-2 rounded hover:bg-blue-700 transition shadow">
+          <div class="flex items-center justify-between">
+            <h3 class="text-lg font-semibold text-gray-700">[*] Điều khiển Scraper</h3>
+            <button onclick="toggleScraper()" id="btn-scraper-toggle-card" class="px-3 py-1 rounded text-xs font-bold transition"></button>
+          </div>
+          <button id="btn-global-sync" onclick="triggerGlobalSync()" class="w-full bg-blue-600 text-white font-medium py-2 rounded hover:bg-blue-700 transition shadow">
             Chạy đồng bộ toàn hệ thống
           </button>
           <p class="text-xs text-gray-500 text-center">Kích hoạt scraper qua Tor cho toàn bộ user đang lưu trong cơ sở dữ liệu.</p>
@@ -1174,6 +1181,19 @@
         btnBot.disabled = false;
       }
 
+      const scraperStopped = data.scraperStatus === "stopped";
+      [document.getElementById('btn-scraper-status'), document.getElementById('btn-scraper-toggle-card')].forEach(btn => {
+        if (!btn) return;
+        btn.innerText = scraperStopped ? "ĐÃ TẮT" : "ĐANG BẬT";
+        btn.className = `px-3 py-1 rounded text-xs font-bold transition ${scraperStopped ? 'bg-red-500 text-white hover:bg-red-600' : 'bg-green-500 text-white hover:bg-green-600'}`;
+      });
+      const btnGlobalSync = document.getElementById('btn-global-sync');
+      if (btnGlobalSync) {
+        btnGlobalSync.disabled = scraperStopped;
+        btnGlobalSync.className = `w-full font-medium py-2 rounded transition shadow ${scraperStopped ? 'bg-gray-300 text-gray-600 cursor-not-allowed' : 'bg-blue-600 text-white hover:bg-blue-700'}`;
+        btnGlobalSync.innerText = scraperStopped ? 'Scraper toàn hệ thống đang tắt' : 'Chạy đồng bộ toàn hệ thống';
+      }
+
       const tbody = document.getElementById('users-table-body');
       tbody.innerHTML = '';
       data.users.forEach((u) => {
@@ -1342,6 +1362,18 @@
       } catch (error) { alert(`Lỗi: ${error.message}`); }
     }
 
+    async function toggleScraper() {
+      try {
+        const res = await fetch('/api/admin/toggle-scraper', {
+          method: 'POST', headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (res.status === 401 || res.status === 403) { logout(); return; }
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || 'Không thể đổi trạng thái scraper');
+        loadStats();
+      } catch (error) { alert(`Lỗi: ${error.message}`); }
+    }
+
     function statusLabel(status) {
       return ({ queued: 'Đang chờ', running: 'Đang chạy', complete: 'Hoàn tất', incomplete: 'Thiếu dữ liệu', failed: 'Thất bại' })[status] || status;
     }
@@ -1374,7 +1406,7 @@
 
     async function triggerGlobalSync() {
       if (!confirm("Bắt đầu chạy scraper ngầm cho TOÀN BỘ user đang lưu?")) return;
-      const btn = document.querySelector('[onclick="triggerGlobalSync()"]');
+      const btn = document.getElementById('btn-global-sync');
       if (btn) { btn.disabled = true; btn.innerText = 'Đang khởi động...'; }
       try {
         const res = await fetch('/api/admin/sync-all', {
@@ -1388,7 +1420,7 @@
       } catch (error) {
         alert(`Lỗi kết nối: ${error.message}`);
       } finally {
-        if (btn) { btn.disabled = false; btn.innerText = 'Chạy đồng bộ toàn hệ thống'; }
+        loadStats();
       }
     }
 

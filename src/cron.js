@@ -240,6 +240,11 @@ async function runScraper({ resume = false, source = "scheduled" } = {}) {
     console.log(`[cron] Scraper skipped (${source}): Bot is stopped.`);
     return false;
   }
+  const scraperStatus = await db.getSystemSetting("scraper_status", "running");
+  if (scraperStatus === "stopped") {
+    console.log(`[cron] Scraper skipped (${source}): Scraper is stopped.`);
+    return false;
+  }
   scraperRunning = true;
   console.log(`[cron] Starting ${source} scrape: ${new Date().toISOString()}`);
 
@@ -314,4 +319,4 @@ async function startScheduler() {
   reminderInterval = setInterval(checkExamReminders, 60 * 60 * 1000);
 }
 
-module.exports = { startScheduler, checkExamReminders, _sentReminders: sentReminders };
+module.exports = { startScheduler, checkExamReminders, runScraper, _sentReminders: sentReminders };

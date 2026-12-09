@@ -1077,6 +1077,9 @@ async function processMessage(senderPsid, messageText) {
       const validKeys = [...new Set(Object.values(keyMap))].join(", ");
       return messenger.sendTextMessage(senderPsid, `Không rõ mục cần kiểm tra. Dùng: /testpage <tên>\nCác mục: ${validKeys}\nVí dụ: /testpage điểm, /testpage lịch học`);
     }
+    if ((await db.getSystemSetting("scraper_status", "running")) === "stopped") {
+      return messenger.sendTextMessage(senderPsid, "⚠️ Hệ thống scraper đang tạm tắt bởi quản trị viên. Vui lòng thử lại sau.");
+    }
     // Clear just that page's data, then trigger sync
     await db.clearScrapedPage(senderPsid, dbKey);
     await messenger.sendTextMessage(senderPsid, `Đã xóa dữ liệu cũ của mục "${arg}". Đang chạy đồng bộ lại...`);
@@ -1135,6 +1138,9 @@ async function processMessage(senderPsid, messageText) {
   if (normalizedLowerText === "/sync" || normalizedLowerText === "đồng bộ" || normalizedLowerText === "sync") {
     if (!user) {
       return messenger.sendTextMessage(senderPsid, "Bạn chưa kết nối tài khoản. Vui lòng gõ /login để đăng nhập.");
+    }
+    if ((await db.getSystemSetting("scraper_status", "running")) === "stopped") {
+      return messenger.sendTextMessage(senderPsid, "⚠️ Hệ thống đồng bộ dữ liệu đang tạm tắt bởi quản trị viên. Vui lòng thử lại sau.");
     }
     if (scrapingInProgress.has(senderPsid)) {
       return messenger.sendTextMessage(senderPsid, "Quá trình đồng bộ trước đó vẫn đang chạy. Vui lòng đợi...");
@@ -1404,6 +1410,11 @@ async function processMessage(senderPsid, messageText) {
         // Save user
         await db.saveUser(senderPsid, username, passwordEnc, "0");
         loginSessions.delete(senderPsid);
+
+        if ((await db.getSystemSetting("scraper_status", "running")) === "stopped") {
+          await messenger.sendTextMessage(senderPsid, "Đã lưu thông tin đăng nhập! Hiện hệ thống đồng bộ dữ liệu đang tạm tắt để bảo trì. Vui lòng gõ /sync sau khi hệ thống bật lại.");
+          return;
+        }
 
         await messenger.sendTextMessage(senderPsid, "Đang kết nối & tiến hành đồng bộ dữ liệu lần đầu. Quá trình này có thể mất 1-2 phút, vui lòng đợi...");
 

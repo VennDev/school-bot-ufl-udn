@@ -76,10 +76,21 @@ app.post("/api/admin/login", (req, res) => {
   }
 });
 
+async function isScraperStopped() {
+  return (await db.getSystemSetting("scraper_status", "running")) === "stopped";
+}
+
 app.post("/api/admin/toggle-bot", requireAdmin, async (req, res) => {
   const current = await db.getSystemSetting("bot_status", "running");
   const nextState = current === "running" ? "stopped" : "running";
   await db.saveSystemSetting("bot_status", nextState);
+  res.json({ success: true, status: nextState });
+});
+
+app.post("/api/admin/toggle-scraper", requireAdmin, async (req, res) => {
+  const current = await db.getSystemSetting("scraper_status", "running");
+  const nextState = current === "running" ? "stopped" : "running";
+  await db.saveSystemSetting("scraper_status", nextState);
   res.json({ success: true, status: nextState });
 });
 
@@ -145,12 +156,14 @@ app.get("/api/admin/stats", requireAdmin, async (req, res) => {
                     (await db.getSystemSetting("fb_app_secret", ""));
   
   const botStatus = hasConfig ? await db.getSystemSetting("bot_status", "running") : "unconfigured";
+  const scraperStatus = await db.getSystemSetting("scraper_status", "running");
 
   res.json({
     totalUsers: users.length,
     completeUsers: completeCount,
     users: detailedUsers,
     botStatus,
+    scraperStatus,
     aiProvider: await db.getSystemSetting("ai_provider", process.env.AI_PROVIDER || "custom"),
     syncRuns: syncProgress.listRuns(),
   });
@@ -166,7 +179,10 @@ app.get("/api/admin/sync-progress/:runId", requireAdmin, (req, res) => {
   res.json(run);
 });
 
-app.post("/api/admin/sync-all", requireAdmin, (req, res) => {
+app.post("/api/admin/sync-all", requireAdmin, async (req, res) => {
+  if (await isScraperStopped()) {
+    return res.status(409).json({ success: false, error: "Scraper toàn hệ thống đang tắt.", message: "Scraper toàn hệ thống đang tắt. Hãy bật lại trước khi đồng bộ." });
+  }
   if (globalSyncRunning) {
     return res.json({ success: false, message: "Một tiến trình đồng bộ toàn cục đang chạy. Vui lòng đợi." });
   }
@@ -189,6 +205,9 @@ app.post("/api/admin/sync-all", requireAdmin, (req, res) => {
 });
 
 app.post("/api/admin/sync-user", requireAdmin, async (req, res) => {
+  if (await isScraperStopped()) {
+    return res.status(409).json({ success: false, error: "Scraper toàn hệ thống đang tắt.", message: "Scraper toàn hệ thống đang tắt. Hãy bật lại trước khi đồng bộ." });
+  }
   const fbId = requireFbId(req.query.fb_id);
   if (!fbId) return res.status(400).json({ error: "A valid numeric fb_id is required" });
 
@@ -208,6 +227,9 @@ app.post("/api/admin/sync-user", requireAdmin, async (req, res) => {
 // Per-user notify test: tweak one grade in DB, re-sync, verify change-log.
 // Admin clicks "Test Notify" → backend tampers old data → scraper detects "change" → notifies.
 app.post("/api/admin/test-notify", requireAdmin, async (req, res) => {
+  if (await isScraperStopped()) {
+    return res.status(409).json({ success: false, error: "Scraper toàn hệ thống đang tắt. Hãy bật lại trước khi test." });
+  }
   const fbId = requireFbId(req.body.fb_id);
   if (!fbId) return res.status(400).json({ error: "A valid numeric fb_id is required" });
 
@@ -336,6 +358,9 @@ app.get("/api/admin/test-notify-result", requireAdmin, async (req, res) => {
 // Simulate test: clear one page from a user's scraped data, then re-sync.
 // Used to verify change-detection + notification pipeline from admin UI.
 app.post("/api/admin/clear-page", requireAdmin, async (req, res) => {
+  if (await isScraperStopped()) {
+    return res.status(409).json({ success: false, error: "Scraper toàn hệ thống đang tắt. Hãy bật lại trước khi chạy." });
+  }
   const fbId = requireFbId(req.body.fb_id);
   const { page } = req.body;
   if (!fbId || !page) return res.status(400).json({ error: "A valid numeric fb_id and page are required" });
@@ -387,6 +412,9 @@ app.post("/api/admin/delete-user", requireAdmin, async (req, res) => {
 // Nuke all scraped data for a user then re-sync silently (no notifications).
 // First-sync guard in changeDetector: old data is null → no alerts fire.
 app.post("/api/admin/nuke-and-resync", requireAdmin, async (req, res) => {
+  if (await isScraperStopped()) {
+    return res.status(409).json({ success: false, error: "Scraper toàn hệ thống đang tắt.", message: "Scraper toàn hệ thống đang tắt. Hãy bật lại trước khi đồng bộ." });
+  }
   const fbId = requireFbId(req.query.fb_id);
   if (!fbId) return res.status(400).json({ error: "A valid numeric fb_id is required" });
 
